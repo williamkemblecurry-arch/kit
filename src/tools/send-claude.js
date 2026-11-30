@@ -63,8 +63,6 @@
         { id: 'open', label: 'Open Claude in', type: 'select', default: 'app', choices: [['app', 'Claude desktop app'], ['web', 'claude.ai in a new tab (may not work)']] },
       ],
       start(ctx) {
-        // In the menu, a text option's box takes the whole row and covers its label; give this box a share of the row only.
-        if (ctx.isTop) ctx.ui.css('input[data-keep="send-claude:lead"]{width:auto;flex:0 1 210px}');
         // Only ever called for the user's own key press (the core ignores made-up ones), so opening a link here is allowed.
         ctx.onKey('send', async () => {
           let text = message(ctx);

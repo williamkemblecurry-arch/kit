@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.9.0
+// @version      1.10.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -109,6 +109,10 @@
   CITATION MAKER  (Alt+Shift+R)
   Press the shortcut for a panel with an MLA, APA and Chicago citation of the page, made from what the page says about
   itself; correct any detail in its boxes and press Copy.
+
+  PAGE WATCHER  (Alt+Shift+W)
+  Click one part of a page (a grade, a price, a status) and Kit tells you when it changes, by reloading the tab every
+  few minutes while you keep it open.
 
   VIDEO KEYS AND VIDEO NOTES
   While a video is on the page, also one inside an embedded player (a frame):

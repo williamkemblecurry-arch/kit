@@ -563,6 +563,8 @@
     '.keychip.cap{border-color:var(--acc);color:var(--acc)}',
     '.keychip.none{color:var(--mute)}',
     '.num{width:76px}',
+    /* a text option's box takes a share of its row, so the option's name beside it stays readable */
+    '.line.opt>.in:not(.num){width:auto;flex:0 1 210px}',
     '.pickr{padding:4px 5px;border-radius:7px;border:1px solid var(--line);background:rgba(0,0,0,.3);font-size:12px;max-width:190px;cursor:pointer}',
     '.acts{display:flex;flex-wrap:wrap;gap:6px}',
     '.note{font-size:12px;color:var(--mute);line-height:1.5}',
@@ -1147,7 +1149,7 @@
     const setup = [];
     const main = [];
     for (const k of def.keys || []) setup.push(keyLine(def, k));
-    for (const o of def.options || []) setup.push(h('div', { class: 'line' }, h('span', { class: 'grow', text: o.label }), optionControl(def, o, bag && bag.ctx)));
+    for (const o of def.options || []) setup.push(h('div', { class: 'line opt' }, h('span', { class: 'grow', text: o.label }), optionControl(def, o, bag && bag.ctx)));
     if (def.siteMode === 'optin') {
       const on = (s.sitesOn || []).includes(HOST) || (hostIn(def.defaultSites) && !(s.sitesOff || []).includes(HOST));
       setup.push(
