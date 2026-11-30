@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.14.0
+// @version      1.15.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -129,6 +129,10 @@
   SITE TIMER
   Counts the time you actually spend on each site per day (only while the tab is in front and in use) and can set a
   daily limit per site, which shows a card over the page but never closes the tab.
+
+  RESUME READING
+  On a long page Kit remembers how far down you read, and the next time you open that page it scrolls back there
+  (not on a reload or with the back button), with a "Back to top" button in case you would rather start again.
 
   VIDEO KEYS AND VIDEO NOTES
   While a video is on the page, also one inside an embedded player (a frame):
