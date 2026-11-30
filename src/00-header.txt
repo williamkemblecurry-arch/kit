@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.6.0
+// @version      1.7.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -97,6 +97,10 @@
                     Esc exits focus, and the menu shortcut still works.
   The shortcut and the four menu keys can be changed in the menu. The same commands are in the
   Tampermonkey toolbar menu.
+
+  COPY WITH SOURCE  (Alt+Shift+C)
+  Select some text and press the shortcut to copy it with the page's title, site, address and the
+  date, and a link that jumps straight to that passage.
 
   VIDEO KEYS AND VIDEO NOTES
   While a video is on the page, also one inside an embedded player (a frame):
