@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.3.0
+// @version      1.4.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -62,6 +62,8 @@
     or saved until you press the button on that card. Every script is shown to you first.
   - Tools you add this way are listed under "Your tools" in the menu. They run where the site's
     own scripts run, so they cannot reach Tampermonkey, Kit's saved data or your key.
+  - Your chats are saved inside Tampermonkey on this computer (only what you typed and what Claude
+    answered), so a conversation carries on across pages and sites, and the Chats button lists them.
 
   HIDE AND EDIT  (Alt+Shift+H or Ctrl+Shift+H; this tool used to be the separate Vanish script)
   How hiding works:
@@ -2327,13 +2329,18 @@
     codeOpen: new Set(),
     drafts: new Map(), // code you are editing but have not saved
     world: null, // 'apart', 'page' or '' once asstWorld has found out; null before
+    chatId: '', // the saved chat on screen (see "saved chats")
+    drawn: -1, // how many of its saved messages are on screen; -1 means draw it all again
+    chatsOn: false, // the list of saved chats is showing
+    loadLater: false, // another tab changed the chats while an answer was on its way
+    trimSaid: false, // "the oldest chats were deleted" has been said on this page
   };
 
   const ASST_DEF = {
     id: 'claude',
     name: 'Claude',
     blurb: 'Chat with Claude about this page and your tools. It can make new tools for you.',
-    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started.',
+    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them.',
     keys: [{ id: 'open', label: 'Open or close the chat', combo: { code: 'KeyM', alt: true, shift: true } }],
     options: [
       { id: 'model', label: 'Model', type: 'select', default: ASST_MODELS[0][0], choices: ASST_MODELS },
@@ -3273,6 +3280,13 @@
     'a.b.acc{color:var(--acc-ink)}',
     '.asst-link{align-self:flex-start;color:var(--mute);font-size:12px;text-decoration:underline;text-underline-offset:2px;cursor:pointer}',
     '.asst-link:hover{color:var(--fg)}',
+    '.asst-chatlist{display:flex;flex-direction:column;gap:4px}',
+    '.asst-chat{display:flex;align-items:center;gap:4px;border-radius:9px}',
+    '.asst-chat.here{background:rgba(79,209,197,.12)}',
+    '.asst-chat-open{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:6px 8px;border-radius:9px;text-align:left;cursor:pointer}',
+    '.asst-chat-open:hover{background:rgba(255,255,255,.06)}',
+    '.asst-chat-title{max-width:100%;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.asst-chat-when{max-width:100%;font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.asst-chips{display:flex;min-width:0}',
     '.asst-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;min-width:0;padding:2px 2px 2px 9px;border-radius:999px;background:rgba(79,209,197,.2);font-size:11.5px}',
     '.asst-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
@@ -3302,7 +3316,8 @@
     el.list = h('div', { class: 'asst-list' });
     el.hello = h('div', { class: 'asst-msg hello', text: 'Ask how one of your tools works or what its keys are, or describe something new, for example “add a button that copies the page title”.\nClaude is sent your tools\' settings and an outline of this page, never anything you have typed into it. Nothing it suggests happens until you press a button.' });
     el.setup = h('div', { class: 'asst-card setup', hidden: true });
-    el.body = h('div', { class: 'asst-body' }, el.setup, el.list);
+    el.chats = h('div', { class: 'asst-card chats', hidden: true });
+    el.body = h('div', { class: 'asst-body' }, el.setup, el.chats, el.list);
     el.chips = h('div', { class: 'asst-chips', hidden: true });
     el.input = h('textarea', { class: 'in asst-in', rows: 2, placeholder: 'Ask about a tool, or describe a new one', spellcheck: true, maxLength: 4000 });
     el.input._enter = () => asstSend(); // Shift+Enter makes a new line
@@ -3334,6 +3349,7 @@
         icon(ASST_I.chat, 16),
         h('span', { class: 'asst-title', text: 'Claude' }),
         el.route,
+        h('button', { class: 'b asst-mini', type: 'button', title: 'Your saved chats', onclick: () => asstShowChats(!asst.chatsOn) }, 'Chats'),
         h('button', { class: 'ib', type: 'button', title: 'Settings: how Kit reaches Claude', onclick: () => asstShowSetup(!asst.setup) }, icon(ASST_I.gear)),
         h('button', { class: 'ib', type: 'button', title: 'Close  (Esc)', onclick: () => asstClose() }, icon(I.x))
     );
@@ -3365,7 +3381,8 @@
     asst.place.apply();
     if (!asst.escOff) asst.escOff = asst.ctx.onEsc(() => asstClose());
     if (asstByKey() && !asstKey() && !asst.setup) asstShowSetup(true); // first use: the key goes in here
-    asstSync();
+    asstLoadChat(); // the conversation follows you from page to page and from site to site
+    if (asst.chatsOn) asstDrawChats();
     asstFoot();
     if (!quiet) (asst.setup && asst.el.key ? asst.el.key : asst.el.input).focus();
   }
@@ -3516,6 +3533,7 @@
   const asstNote = (text) => h('div', { class: 'asst-msg note', text });
 
   function asstMake(item) {
+    if (item.old && ASST_LIVE.includes(item.kind)) return asstOldCard(item);
     switch (item.kind) {
       case 'user':
         return h('div', { class: 'asst-msg me', text: item.text });
@@ -3583,6 +3601,255 @@
     return p.system + p.messages.map((m) => '\n\n' + (m.role === 'user' ? '── from you ──' : '── from Claude, earlier ──') + '\n' + m.content).join('');
   }
 
+  /* ---- saved chats ---- */
+  // Every conversation is kept in its own saved value, "kit:chats", in Tampermonkey on this computer:
+  //   { current: id, chats: [ { id, title, at, updated, site, items: [ { role: 'user' | 'assistant', text, at } ] } ] }
+  // Only what you typed and what Claude answered is kept (or the answer you pasted back from the Claude app).
+  // The page outline, the thing you pointed at and Kit's instructions are added only on the way out, every
+  // time, and are never saved here. The key is never part of a message, so it is never in a chat either.
+  // "current" is the chat that follows you: open the chat on another page or site and it is the one shown.
+  const ASST_CHATS_STORE = 'kit:chats';
+  const ASST_CHATS_MAX = 100; // chats kept at most
+  const ASST_CHATS_SIZE = 1500000; // about 1.5 MB of saved text in all
+  const ASST_ITEM_MAX = 200000; // characters in one message
+  const ASST_LIVE = ['tool', 'change', 'hide', 'word']; // cards with buttons that do something
+  const asstNum = (n) => (typeof n === 'number' && n > 0 && n < 1e14 ? n : 0);
+  const asstSize = (v) => safeApply(safeStringify, undefined, [v]).length;
+  const asstTitle = (text) => asstWell(String(text).replace(/\s+/g, ' ').trim().slice(0, 80)) || 'Untitled chat';
+  const asstWhen = (ms) => (ms ? new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+
+  // The saved chats, read fresh and checked: only these fields, only messages from you or from Claude.
+  function asstChats() {
+    const raw = readJson(ASST_CHATS_STORE, null);
+    const out = { current: null, chats: [] };
+    if (!raw || typeof raw !== 'object') return out;
+    if (asstOkId(raw.current)) out.current = raw.current;
+    for (const c of Array.isArray(raw.chats) ? raw.chats : []) {
+      if (!c || typeof c !== 'object' || !asstOkId(c.id) || !Array.isArray(c.items) || out.chats.some((x) => x.id === c.id)) continue;
+      const items = [];
+      for (const i of c.items) {
+        if (i && (i.role === 'user' || i.role === 'assistant') && typeof i.text === 'string' && i.text) items.push({ role: i.role, text: i.text.slice(0, ASST_ITEM_MAX), at: asstNum(i.at) });
+      }
+      out.chats.push({ id: c.id, title: asstTitle(typeof c.title === 'string' ? c.title : ''), at: asstNum(c.at), updated: asstNum(c.updated), site: asstOkSite(c.site) && c.site !== '*' ? c.site : '', items });
+    }
+    return out;
+  }
+
+  // Every change reads the saved chats again first, so a message another tab saved a moment ago is never lost.
+  function asstChangeChats(edit) {
+    const store = asstChats();
+    edit(store);
+    if (asstFitChats(store) && !asst.trimSaid) {
+      asst.trimSaid = true;
+      toast('Your oldest saved chats were deleted to make room.');
+    }
+    writeJson(ASST_CHATS_STORE, store);
+    return store;
+  }
+
+  // At most 100 chats and about 1.5 MB. The chats used longest ago go first, the one you are in last of all
+  // (and then only its oldest messages). Says whether anything had to go.
+  function asstFitChats(store) {
+    const list = store.chats;
+    const sizes = new Map(list.map((c) => [c, asstSize(c) + 1]));
+    let total = asstSize({ current: store.current, chats: [] });
+    for (const n of sizes.values()) total += n;
+    let cut = false;
+    while (list.length > ASST_CHATS_MAX || total > ASST_CHATS_SIZE) {
+      let oldest = null;
+      for (const c of list) if (c.id !== store.current && (!oldest || c.updated < oldest.updated)) oldest = c;
+      if (!oldest) break;
+      list.splice(list.indexOf(oldest), 1);
+      total -= sizes.get(oldest);
+      cut = true;
+    }
+    const here = list.find((c) => c.id === store.current);
+    while (here && total > ASST_CHATS_SIZE && here.items.length > 1) {
+      total -= asstSize(here.items.shift()) + 1;
+      cut = true;
+    }
+    return cut;
+  }
+
+  // Adds what was said to a chat (making the chat if it is new), which then becomes the one that follows you.
+  function asstRecord(id, entries) {
+    if (!asstOkId(id)) return;
+    const now = Date.now();
+    let before = -1;
+    const store = asstChangeChats((s) => {
+      let chat = s.chats.find((c) => c.id === id);
+      if (!chat) {
+        const first = entries.find((e) => e.role === 'user');
+        chat = { id, title: asstTitle(first ? first.text : ''), at: now, updated: now, site: asstOkSite(HOST) ? HOST : '', items: [] };
+        s.chats.push(chat);
+      }
+      before = chat.items.length;
+      for (const e of entries) chat.items.push({ role: e.role, text: asstWell(String(e.text).slice(0, ASST_ITEM_MAX)), at: now });
+      chat.updated = now;
+      s.current = id;
+    });
+    if (asst.chatId !== id) return;
+    // What is on screen already shows these messages. If the saved chat holds anything this window has not
+    // drawn (or lost its oldest messages to the size limit), it is drawn again from the saved copy next time.
+    const chat = store.chats.find((c) => c.id === id);
+    asst.drawn = before === asst.drawn && chat && chat.items.length === before + entries.length ? chat.items.length : -1;
+  }
+
+  // Shows the chat that follows you, as it is saved. What is on screen stays as it is, so cards made on this
+  // page keep working; anything new (from an earlier visit or another tab) is added, with read-only cards.
+  function asstLoadChat() {
+    if (asst.busy) return void (asst.loadLater = true); // after the answer
+    asst.loadLater = false;
+    const store = asstChats();
+    let id = store.current;
+    if (!id) id = asst.chatId && !store.chats.some((c) => c.id === asst.chatId) ? asst.chatId : asstUid();
+    const chat = store.chats.find((c) => c.id === id);
+    const items = chat ? chat.items : [];
+    if (id !== asst.chatId || asst.drawn < 0 || items.length < asst.drawn) {
+      asst.chatId = id;
+      asst.items = [];
+      asst.drawn = 0;
+    }
+    for (const it of items.slice(asst.drawn)) {
+      if (it.role === 'user') asst.items.push({ kind: 'user', text: it.text });
+      else for (const p of asstParse(it.text)) asst.items.push(Object.assign(p, { old: true }));
+    }
+    if (asst.items.length > 200) asst.items.splice(0, asst.items.length - 200);
+    asst.drawn = items.length;
+    // What goes back to Claude is built from the saved messages, exactly as before (asstPayload takes the last turns).
+    asst.history = items.slice(-40).map((it) => ({ role: it.role, content: it.text }));
+    asstSync();
+    if (asst.el.body) asst.el.body.scrollTop = asst.el.body.scrollHeight;
+  }
+
+  // A card from an earlier visit: what it said, without its buttons. A new tool's code can still be read.
+  function asstOldCard(item) {
+    const line = h('div', { class: 'asst-cnote low', text: 'From an earlier visit. Ask again to use this.' });
+    if (item.kind === 'tool') {
+      const p = item.p;
+      const view = h(
+        'button',
+        {
+          class: 'b asst-mini',
+          type: 'button',
+          title: 'Read exactly what this tool does',
+          onclick: () => {
+            item.codeOpen = !item.codeOpen;
+            asstRedraw(item);
+          },
+        },
+        item.codeOpen ? 'Hide code' : 'View code'
+      );
+      return h('div', { class: 'asst-card tool old' }, h('div', { class: 'asst-ctitle', text: p.name }), p.summary ? h('div', { class: 'asst-cnote', text: p.summary }) : null, line, h('div', { class: 'asst-row' }, view), item.codeOpen ? asstCodeBox(p.code, true) : null);
+    }
+    if (item.kind === 'change') return h('div', { class: 'asst-card change old' }, h('div', { class: 'asst-what', text: item.label }), line);
+    const isWord = item.kind === 'word';
+    return h('div', { class: 'asst-card hide old' }, h('div', { class: 'asst-ctitle', text: isWord ? 'Word rule' : 'Hide rule' }), h('div', { class: isWord ? 'asst-what' : 'asst-sel', text: isWord ? '“' + item.value + '”' : item.value }), item.summary ? h('div', { class: 'asst-cnote', text: item.summary }) : null, line);
+  }
+
+  // The list of saved chats, shown in place of the conversation.
+  function asstShowChats(on) {
+    if (!asst.win) return;
+    asst.chatsOn = on;
+    asst.el.chats.hidden = !on;
+    asst.el.list.hidden = on;
+    if (on) asstDrawChats();
+    else asst.el.chats.replaceChildren();
+  }
+  function asstDrawChats() {
+    if (!asst.chatsOn) return;
+    const list = asstChats().chats.sort((a, b) => b.updated - a.updated);
+    const rows = list.map((c) =>
+      h(
+        'div',
+        { class: 'asst-chat' + (c.id === asst.chatId ? ' here' : '') },
+        h('button', { class: 'asst-chat-open', type: 'button', title: 'Open this chat and continue it', onclick: () => asstOpenChat(c.id) }, h('span', { class: 'asst-chat-title', text: c.title }), h('span', { class: 'asst-chat-when', text: [asstWhen(c.updated || c.at), c.site].filter(Boolean).join(' · ') })),
+        h('button', { class: 'ib', type: 'button', title: 'Delete this chat', onclick: () => asstDeleteChat(c.id) }, icon(I.trash, 14))
+      )
+    );
+    asst.el.chats.replaceChildren(
+      h('div', { class: 'asst-row' }, h('div', { class: 'asst-ctitle', text: 'Saved chats' }), h('span', { class: 'grow' }), h('button', { class: 'ib', type: 'button', title: 'Back to the chat', onclick: () => asstShowChats(false) }, icon(I.x, 14))),
+      h(
+        'div',
+        { class: 'asst-row' },
+        h('button', { class: 'b acc asst-mini', type: 'button', onclick: () => asstNewChat() }, icon(I.plus, 12), 'New chat'),
+        h('button', { class: 'b asst-mini', type: 'button', title: 'Copy the chat on screen as plain text', onclick: () => asstCopyChat() }, icon(I.copy, 12), 'Copy this chat'),
+        h('span', { class: 'grow' }),
+        h('button', { class: 'b asst-mini', type: 'button', onclick: () => asstDeleteAll() }, 'Delete all chats')
+      ),
+      rows.length ? h('div', { class: 'asst-chatlist' }, rows) : h('div', { class: 'asst-cnote', text: 'No saved chats yet.' }),
+      h('div', { class: 'asst-cnote', text: 'Saved in Tampermonkey on this computer. Only what you typed and what Claude answered is kept.' })
+    );
+  }
+  function asstOpenChat(id) {
+    if (asst.busy) return toast('Wait for Claude to answer first.');
+    asstChangeChats((s) => {
+      s.current = id;
+    });
+    asstShowChats(false);
+    asstLoadChat();
+    asst.el.input.focus();
+  }
+  function asstNewChat() {
+    if (asst.busy) return toast('Wait for Claude to answer first.');
+    const id = asstUid();
+    asstChangeChats((s) => {
+      s.current = id; // saved as a chat once something is said in it
+    });
+    asstShowChats(false);
+    asstLoadChat();
+    asst.el.input.focus();
+  }
+  function asstDeleteChat(id) {
+    let gone = null;
+    let wasCurrent = false;
+    asstChangeChats((s) => {
+      const i = s.chats.findIndex((c) => c.id === id);
+      if (i < 0) return;
+      gone = s.chats.splice(i, 1)[0];
+      wasCurrent = s.current === id;
+      if (wasCurrent) s.current = asstUid(); // a fresh, empty chat in its place
+    });
+    asstLoadChat();
+    asstDrawChats();
+    if (!gone) return;
+    toast('Chat deleted', [
+      {
+        label: 'Undo',
+        run: () => {
+          asstChangeChats((s) => {
+            if (!s.chats.some((c) => c.id === gone.id)) s.chats.push(gone);
+            if (wasCurrent) s.current = gone.id;
+          });
+          if (!asst.ctx || !asst.win) return;
+          asstLoadChat();
+          asstDrawChats();
+        },
+      },
+    ]);
+  }
+  // Asked in the browser's own question box (see asstAsk), so a page cannot press OK for you.
+  function asstDeleteAll() {
+    let yes = false;
+    try {
+      yes = safeApply(safeConfirm, window, ['Delete all your saved chats with Claude?\n\nThey are removed from this computer and cannot be brought back.']) === true;
+    } catch (_) {}
+    if (!yes) return;
+    asstChangeChats((s) => {
+      s.chats = [];
+      s.current = asstUid();
+    });
+    asstLoadChat();
+    asstDrawChats();
+    toast('All chats deleted');
+  }
+  function asstCopyChat() {
+    const chat = asstChats().chats.find((c) => c.id === asst.chatId);
+    if (!chat || !chat.items.length) return toast('This chat is empty.');
+    const text = chat.items.map((i) => (i.role === 'user' ? 'You: ' : 'Claude: ') + i.text).join('\n\n');
+    copy(text).then((ok) => toast(ok ? 'Chat copied' : 'Could not copy the chat'));
+  }
+
   /* ---- sending ---- */
   function asstShowReply(text, cut) {
     const parts = asstParse(text);
@@ -3601,6 +3868,7 @@
     if (!asstByKey()) {
       asstPush(Object.assign({ kind: 'handoff', draft: '' }, asstHandoff(text)));
       asst.history.push({ role: 'user', content: text });
+      asstRecord(asst.chatId, [{ role: 'user', text }]);
       return asstFoot();
     }
     const payload = asstPayload(text);
@@ -3608,6 +3876,7 @@
     asst.history.push(turn);
     if (asst.history.length > 40) asst.history.splice(0, asst.history.length - 40);
     const thinking = { kind: 'thinking' };
+    const chatId = asst.chatId;
     asstPush(thinking);
     asst.busy = true;
     asstFoot();
@@ -3617,6 +3886,8 @@
       if (res.ok) {
         asst.history.push({ role: 'assistant', content: res.text });
         asstShowReply(res.text, res.cut);
+        // Saved only once it went through: your words and Claude's answer as it arrived, nothing Kit added around them.
+        asstRecord(chatId, [{ role: 'user', text }, { role: 'assistant', text: res.text }]);
       } else {
         const i = asst.history.indexOf(turn);
         if (i >= 0) asst.history.splice(i, 1); // the request did not go through, so it can be sent again
@@ -3624,6 +3895,7 @@
         if (!el.input.value) el.input.value = text;
       }
       asstFoot();
+      if (asst.loadLater) asstLoadChat();
     });
   }
 
@@ -4041,6 +4313,7 @@
               asstRedraw(item);
               asst.history.push({ role: 'assistant', content: text });
               asstShowReply(text);
+              asstRecord(asst.chatId, [{ role: 'assistant', text }]);
             },
           },
           'Read it'
@@ -4262,6 +4535,12 @@
     if (typeof GM_addValueChangeListener === 'function') {
       GM_addValueChangeListener(ASST_TOOLS_STORE, (name, oldValue, newValue, remote) => {
         if (remote) renderMenu();
+      });
+      // A chat changed in another tab shows here too, if the chat is open (otherwise it is read when it opens).
+      GM_addValueChangeListener(ASST_CHATS_STORE, (name, oldValue, newValue, remote) => {
+        if (!remote || !asst.ctx || !asst.open) return;
+        asstLoadChat();
+        if (asst.chatsOn) asstDrawChats();
       });
     }
   }

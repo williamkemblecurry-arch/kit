@@ -1,0 +1,120 @@
+// ==UserScript==
+// @name         Kit — small tools for every site
+// @namespace    kit.userscript
+// @version      1.4.0
+// @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
+// @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
+// @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
+// @icon         data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2064%2064'%3E%3Crect%20width%3D'64'%20height%3D'64'%20rx%3D'15'%20fill%3D'%2316181b'%2F%3E%3Cpath%20d%3D'M20%2016v32M20%2032l22-16M26%2028l18%2020'%20fill%3D'none'%20stroke%3D'%234fd1c5'%20stroke-width%3D'6'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%2F%3E%3C%2Fsvg%3E
+// @match        *://*/*
+// @run-at       document-start
+// @sandbox      DOM
+// @inject-into  content
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_addValueChangeListener
+// @grant        GM_removeValueChangeListener
+// @grant        GM_registerMenuCommand
+// @grant        GM_unregisterMenuCommand
+// @grant        GM_setClipboard
+// @grant        GM_openInTab
+// @grant        GM_notification
+// @grant        GM_download
+// @grant        GM_xmlhttpRequest
+// @grant        GM_addElement
+// @connect      api.anthropic.com
+// ==/UserScript==
+
+/*
+  HOW THIS WORKS, IN PLAIN WORDS
+  ------------------------------
+  Kit is one script that holds many small tools. Each tool is a short, separate section further
+  down this file. The first part (the "core") gives every tool the same building blocks: saved
+  settings, keyboard shortcuts, a menu, and small pop-up messages.
+
+  Open the menu with  Alt+Shift+K  or  Ctrl+Shift+K  (on a Mac: Control+Shift+K or Option+Shift+K),
+  or from the Tampermonkey toolbar icon. In the menu you can switch each tool on or off, turn a
+  tool off for one site, change its options, and change its shortcut by clicking the shortcut and
+  pressing new keys.
+
+  On a Mac, Option+Shift with a letter normally types a symbol. So there every shortcut that is
+  written Alt+Shift+letter also works as Control+Shift+letter, until you change it. The shortcuts
+  also work when the cursor is inside a frame within the page (an embedded editor, say).
+
+  Kit's windows (the menu, the chat, Video notes and the Hide and edit bar) can be moved by dragging
+  their title bar and resized from any edge; Kit remembers where you put them, on every site.
+  Double-click a title bar to put that window back.
+
+  Everything Kit saves (settings, highlights, drafts, notes, time totals) stays inside Tampermonkey
+  on this computer. Nothing is sent anywhere, with one exception that only happens when you ask:
+
+  THE CLAUDE CHAT  (Alt+Shift+M, or "Ask Claude" at the top of the menu)
+  A small chat window where you can ask how a tool works, what its keys are, or describe a new
+  tool and have Claude write it. When you send a message, Claude is sent that message, a list of
+  your tools and their settings, and an outline of the page you are on (tags, ids, class names
+  and a few words of visible text; never anything you typed into the page).
+  - It reaches Claude in one of two ways: with your Claude API key, or with no key by handing the
+    request to the Claude app and pasting the answer back.
+  - The key is kept in its own saved value inside Tampermonkey on this computer. It is not part
+    of Kit's settings, it is never written into the page, and it is sent to one place only:
+    api.anthropic.com, as the request's Authorization line.
+  - Claude only ever suggests. Every suggestion shows up as a card, and nothing is changed, run
+    or saved until you press the button on that card. Every script is shown to you first.
+  - Tools you add this way are listed under "Your tools" in the menu. They run where the site's
+    own scripts run, so they cannot reach Tampermonkey, Kit's saved data or your key.
+  - Your chats are saved inside Tampermonkey on this computer (only what you typed and what Claude
+    answered), so a conversation carries on across pages and sites, and the Chats button lists them.
+
+  HIDE AND EDIT  (Alt+Shift+H or Ctrl+Shift+H; this tool used to be the separate Vanish script)
+  How hiding works:
+  - When you click something in hide mode, Kit does not remember the element itself (it is gone
+    the moment you leave the page). It works out a CSS selector, which is a short description of
+    where that element sits, e.g.  #sidebar .promo-box , and saves it under the site's name.
+  - On every later visit, before the page has drawn anything, Kit writes one stylesheet that says
+    <selector> { display: none }  for each saved selector. The browser does the rest, including
+    for content the site loads later.
+  - Words work differently, because CSS cannot read text. Kit reads the page's text as it
+    arrives, finds the post, row or card that mentions the word and tags it; the stylesheet hides
+    anything carrying that tag. (Or, if you choose so, only the word itself is taken out.)
+  - Edit mode saves small style changes (size, colours, dimming, un-sticking) the same way. Focus
+    mode, "hide for now", typed-in text and "clear pop-ups" last until you reload.
+  - Everything is saved inside Tampermonkey. Export writes it to a file; Import reads such a file
+    back, including one made by the old Vanish script.
+  Its keys:
+    The shortcut above opens Kit's menu at Hide and edit. Pressed again, it closes the menu.
+    With the menu open:  H = hide mode   E = edit mode   F = focus mode   C = clear pop-ups
+    In any mode:    M = menu   T = move the bar   Esc = back out one step
+    In hide mode:   click = hide   Shift+click = hide just for now
+                    ↑ ↓ = grow / shrink the selection (or hold Alt and scroll)
+                    S = this one / similar ones   Z = undo   P = peek at hidden things
+    In edit mode:   click = select, then use the tools in the bar   Z = undo
+    In focus mode:  click = keep only that. Once focused, the page gets the keyboard back;
+                    Esc exits focus, and the menu shortcut still works.
+  The shortcut and the four menu keys can be changed in the menu. The same commands are in the
+  Tampermonkey toolbar menu.
+
+  VIDEO KEYS AND VIDEO NOTES
+  While a video is on the page, also one inside an embedded player (a frame):
+    D = faster   S = slower   R = normal speed   G = your preferred speed, and back
+    X = skip forward   Z = skip back   P = picture-in-picture   N = write a note
+  Alt+Shift+N opens and closes the notes on any page. The single keys are left to the site on a
+  page with no video, and they never fire while you are typing. Every key can be changed in the
+  menu.
+  A note remembers the moment of the video at which you began to type it; click the note to go
+  back there. Notes are kept per page address. The speed you chose is remembered per site.
+  To work a video that sits inside a frame, the copy of Kit in the page and the copy in the frame
+  send each other short messages. Any page could send a message that looks the same, so these can
+  do one thing only: work the video (speed, skipping, play and pause, picture-in-picture, reading
+  the time). They can never open a menu, change a setting or save a note, and they carry numbers
+  only, never text from a page.
+
+  KIT KEEPS TO ITSELF
+  The two "@sandbox" and "@inject-into" lines above ask Tampermonkey (and Violentmonkey) to run Kit
+  apart from the page, so a website's own scripts cannot reach into it, and Kit's menu and chat sit
+  in a closed-off corner that those scripts cannot read or change. Kit acts on real clicks and real
+  key presses only: a click or a key press that a script on the page made up is ignored. What you
+  type into any of Kit's own boxes is not passed on to the website. And a tool of yours that would
+  run on other websites is never saved from a button alone: the browser itself asks you, in its
+  own question box, which no page can cover up or answer for you. The chat's settings say whether
+  the page you are on is "Protected" in this way.
+*/
