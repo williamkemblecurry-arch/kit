@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.15.0
+// @version      1.16.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -133,6 +133,10 @@
   RESUME READING
   On a long page Kit remembers how far down you read, and the next time you open that page it scrolls back there
   (not on a reload or with the back button), with a "Back to top" button in case you would rather start again.
+
+  COPY UNLOCKER  (Alt+Shift+U)
+  On a site that blocks copying, pasting, right-click or selecting text, press the shortcut to unlock that site for
+  good (press it again to lock it again); only the sites you unlock are changed.
 
   VIDEO KEYS AND VIDEO NOTES
   While a video is on the page, also one inside an embedded player (a frame):

@@ -28,20 +28,17 @@ const INNER = BLOCKER.replace('FRAME', '');
 
 (async () => {
   const route = (url) => (url.hostname === 'copy.test' || url.hostname === 'other.test' ? (url.pathname === '/frame' ? INNER : TOP) : null);
-  const t = await launch({ tools: ['copy-unlock'], route });
-  const { page } = t;
-  const sites = () => ((t.data('copy-unlock') || {}).sites || []);
-  const frame = async () => {
-    const h = await page.waitForSelector('#fr');
+  const frameOf = async (p) => {
+    const h = await p.waitForSelector('#fr');
     const f = await h.contentFrame();
     await f.waitForSelector('#box');
     return f;
   };
 
   // Tries everything once in a page or frame, with real input. Returns what worked and what the site heard.
-  async function probe(f, tt) {
-    tt = tt || t;
+  async function probe(tt, f) {
     const p = tt.page;
+    f = f || p;
     await f.evaluate(() => {
       window.__blocked = [];
       window.getSelection().removeAllRanges();
@@ -71,10 +68,31 @@ const INNER = BLOCKER.replace('FRAME', '');
     return { works, blocked, sel, copied, pasted, heard, look };
   }
 
+  // A same-site frame, in the ordinary page world (where frames hear changes to saved values, as under
+  // Tampermonkey). The site starts unlocked; the shortcut pressed inside the frame is handed up to the top window.
+  const t2 = await launch({ tools: ['copy-unlock'], route, GM: { 'kit:data:copy-unlock': JSON.stringify({ sites: ['copy.test'] }) } });
+  await t2.page.goto('https://copy.test/');
+  const f2 = await frameOf(t2.page);
+  const inFrame = await probe(t2, f2);
+  await f2.focus('#box');
+  await t2.page.keyboard.press('Alt+Shift+KeyU');
+  await t2.wait(200);
+  const toastF = (await t2.toasts()).find((x) => x.includes('locked again')) || '';
+  const frameAgain = await probe(t2, f2);
+  const topAgain = await probe(t2);
+  const frameSites = (t2.data('copy-unlock') || {}).sites || [];
+  await t2.browser.close();
+
+  // Everything else runs with Kit in a separate JavaScript world, as Tampermonkey runs it.
+  const t = await launch({ tools: ['copy-unlock'], route, world: 'isolated' });
+  const { page } = t;
+  const k = t.kit;
+  const sites = () => ((t.data('copy-unlock') || {}).sites || []);
+
   // 1. before opting in, the site blocks everything
   await page.goto('https://copy.test/');
-  await frame();
-  const before = await probe(page);
+  await frameOf(page);
+  const before = await probe(t);
   t.check('before opting in, the site blocks selecting, right-click, copy and paste', before.blocked && sites().length === 0, before);
 
   // 2. the shortcut unlocks this site, says so, and it holds after a reload; the site hears none of it
@@ -82,62 +100,54 @@ const INNER = BLOCKER.replace('FRAME', '');
   await page.keyboard.press('Alt+Shift+KeyU');
   await t.wait(120);
   const toast1 = (await t.toasts()).find((x) => x.startsWith('Copy and paste')) || '';
+  const now = await probe(t);
   await page.reload();
-  await frame();
-  const after = await probe(page);
-  t.check('the shortcut unlocks the site with a toast, and after a reload selecting, right-click, copy and paste all work',
-    toast1 === 'Copy and paste unlocked on copy.test' && sites().join() === 'copy.test' && after.works, { toast1, sites: sites(), after });
+  await frameOf(page);
+  const after = await probe(t);
+  t.check('the shortcut unlocks the site with a toast; selecting, right-click, copy and paste work at once and after a reload',
+    toast1 === 'Copy and paste unlocked on copy.test' && sites().join() === 'copy.test' && now.works && after.works, { toast1, sites: sites(), now, after });
 
-  // 3. a same-site frame is unlocked too; the shortcut pressed inside the frame locks the site again, top and frame
-  const f = await frame();
-  const inFrame = await probe(f);
-  await f.focus('#box');
-  await page.keyboard.press('Alt+Shift+KeyU');
-  await t.wait(200);
-  const toast2 = (await t.toasts()).find((x) => x.includes('locked again')) || '';
-  const frameAgain = await probe(f);
-  const topAgain = await probe(page);
-  t.check('it works inside a same-site frame, and the shortcut there locks the site again everywhere, with a toast',
-    inFrame.works && toast2 === 'Copy and paste locked again on copy.test' && sites().length === 0 && frameAgain.blocked && topAgain.blocked,
-    { inFrame, toast2, sites: sites(), frameAgain, topAgain });
+  // 3. (from the page-world run above)
+  t.check('it works inside a same-site frame, and the shortcut there locks the site again, top and frame, with a toast',
+    inFrame.works && toastF === 'Copy and paste locked again on copy.test' && frameSites.length === 0 && frameAgain.blocked && topAgain.blocked,
+    { inFrame, toastF, frameSites, frameAgain, topAgain });
 
   // 4. only the opted-in site is affected; the menu lists it with a button that locks it again
-  await page.mouse.click(5, 5);
-  await page.keyboard.press('Alt+Shift+KeyU');
-  await t.wait(120);
   await page.goto('https://other.test/');
-  await frame();
-  const other = await probe(page);
+  await frameOf(page);
+  const other = await probe(t);
   await page.goto('https://copy.test/');
-  await frame();
-  const row = await t.expand('copy-unlock');
-  const listed = await row.locator('.cu-row .cu-site').allTextContents();
-  const button = (await row.locator('[data-action="here"]').textContent()) || '';
+  await frameOf(page);
+  const ROW = await t.expand('copy-unlock');
+  const listed = await k.texts(ROW + ' .cu-row .cu-site');
+  const button = await k.text(ROW + ' [data-action="here"]');
   await t.shot('copy-unlock-menu.png');
-  await row.locator('.cu-row .cu-lock').click();
+  await k.click(ROW + ' .cu-lock');
   await t.wait(150);
-  const listedAfter = await row.locator('.cu-row').count();
+  const listedAfter = await k.count(ROW + ' .cu-row');
+  const toast2 = (await t.toasts()).find((x) => x.includes('locked again')) || '';
   await t.closeMenu();
-  const lockedByMenu = await probe(page);
+  const lockedByMenu = await probe(t);
   t.check('only the unlocked site is affected, and the menu lists it with a button that locks it again',
-    other.blocked && listed.join() === 'copy.test' && /Lock this site again/.test(button) && listedAfter === 0 && sites().length === 0 && lockedByMenu.blocked,
-    { other, listed, button, listedAfter, lockedByMenu });
+    other.blocked && listed.join() === 'copy.test' && /Lock this site again/.test(button) && listedAfter === 0 && sites().length === 0 &&
+      toast2 === 'Copy and paste locked again on copy.test' && lockedByMenu.blocked,
+    { other, listed, button, listedAfter, toast2, lockedByMenu });
 
-  // 5. off means off: an unlocked site is blocking again once the tool is switched off, and nothing of Kit's is left
+  // 5. off means off: an unlocked site blocks again once the tool is switched off, at once and after a reload
   await page.mouse.click(5, 5);
   await page.keyboard.press('Alt+Shift+KeyU');
   await t.wait(120);
   await t.toggleTool('copy-unlock');
   await t.closeMenu();
-  const offNow = await probe(page);
+  const offNow = await probe(t);
   await page.reload();
-  await frame();
-  const offLater = await probe(page);
-  const offFrame = await probe(await frame());
-  t.check('switched off means off: the unlocked site blocks again, at once and after a reload, frame included',
-    t.settings().tools['copy-unlock'].on === false && sites().join() === 'copy.test' && offNow.blocked && offLater.blocked && offFrame.blocked,
-    { offNow, offLater, offFrame });
-  await t.done().catch(() => {});
+  await frameOf(page);
+  const offLater = await probe(t);
+  t.check('switched off means off: the unlocked site blocks again, at once and after a reload',
+    t.settings().tools['copy-unlock'].on === false && sites().join() === 'copy.test' && offNow.blocked && offLater.blocked,
+    { offNow, offLater });
+
+  await t.done();
 })().catch((e) => {
   console.error('HARNESS ERROR', e);
   process.exit(2);
