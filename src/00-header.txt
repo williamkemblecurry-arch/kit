@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.12.0
+// @version      1.13.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -121,6 +121,10 @@
   HIGHLIGHTER  (Alt+Shift+Y)
   Select text and press the shortcut, or click the small bubble that appears, to highlight it in one of four colours
   with an optional note; highlights are saved per page, painted again on every visit, and the page itself is never changed.
+
+  FORM SAVER
+  Keeps a copy of what you type into text boxes and editors (never passwords, card numbers or codes) inside
+  Tampermonkey, and when you come back to an empty box offers it back with a "Restore your draft" chip.
 
   VIDEO KEYS AND VIDEO NOTES
   While a video is on the page, also one inside an embedded player (a frame):
