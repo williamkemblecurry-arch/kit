@@ -50,6 +50,12 @@
      ══════════════════════════════════════════════════════════════════════ */
   const tools = []; // tool definitions, in the order they registered
   const running = new Map(); // tool id -> { def, ctx, dispose: [], keys: Map }
+  // Tools the person made with the chat (CORE 7) may declare shortcuts, options and buttons too (since 1.5.0). The
+  // chat's part of the core fills this in: `defs()` lists them as tool definitions (ids start with "user-"), `bags`
+  // holds the ones running on this page, in the same shape as `running`, and `changed(id)` is told when one of their
+  // options changes (they run in the page's own world, so they are told instead of being restarted).
+  const userTools = { defs: () => [], bags: new Map(), changed: () => {} };
+  const allTools = () => tools.concat(userTools.defs());
 
   const Kit = {
     // A tool may put a few functions here for other tools to call, under its own id (Kit.api.vanish = {...}),
@@ -105,6 +111,7 @@
     }
   }
   function restartTool(id) {
+    if (String(id).indexOf('user-') === 0) return userTools.changed(id);
     stopTool(id);
     syncTools();
   }
@@ -1139,27 +1146,7 @@
     const body = h('div', { class: 'tbody' });
     const setup = [];
     const main = [];
-    for (const k of def.keys || []) {
-      const combo = combosFor(def, k);
-      const capturing = ui.capture && ui.capture.tool === def.id && ui.capture.key === k.id;
-      setup.push(
-        h(
-          'div',
-          { class: 'line' },
-          h('span', { class: 'grow', text: k.label }),
-          h('button', {
-            class: 'keychip' + (capturing ? ' cap' : combo.length ? '' : ' none'),
-            type: 'button',
-            title: 'Click, then press the keys you want. Backspace removes the shortcut. Esc cancels.',
-            text: capturing ? 'Press keys…' : combo.length ? combosLabel(combo) : 'none',
-            onclick: () => {
-              ui.capture = capturing ? null : { tool: def.id, key: k.id };
-              renderMenu();
-            },
-          })
-        )
-      );
-    }
+    for (const k of def.keys || []) setup.push(keyLine(def, k));
     for (const o of def.options || []) setup.push(h('div', { class: 'line' }, h('span', { class: 'grow', text: o.label }), optionControl(def, o, bag && bag.ctx)));
     if (def.siteMode === 'optin') {
       const on = (s.sitesOn || []).includes(HOST) || (hostIn(def.defaultSites) && !(s.sitesOff || []).includes(HOST));
@@ -1206,6 +1193,27 @@
     body.append(...(def.panelFirst ? main.concat(setup) : setup.concat(main)));
     row.append(body);
     return row;
+  }
+
+  // One shortcut in a tool's part of the menu: its label, and a chip to click and press new keys on.
+  function keyLine(def, k) {
+    const combo = combosFor(def, k);
+    const capturing = ui.capture && ui.capture.tool === def.id && ui.capture.key === k.id;
+    return h(
+      'div',
+      { class: 'line' },
+      h('span', { class: 'grow', text: k.label }),
+      h('button', {
+        class: 'keychip' + (capturing ? ' cap' : combo.length ? '' : ' none'),
+        type: 'button',
+        title: 'Click, then press the keys you want. Backspace removes the shortcut. Esc cancels.',
+        text: capturing ? 'Press keys…' : combo.length ? combosLabel(combo) : 'none',
+        onclick: () => {
+          ui.capture = capturing ? null : { tool: def.id, key: k.id };
+          renderMenu();
+        },
+      })
+    );
   }
 
   // One of a tool's buttons. An action may also say  on(ctx)  (true draws the button as switched on) and
@@ -1419,7 +1427,8 @@
     const cap = ui.capture;
     ui.capture = null;
     if (e.key === 'Escape') return renderMenu();
-    const def = tools.find((t) => t.id === cap.tool);
+    const every = allTools();
+    const def = every.find((t) => t.id === cap.tool);
     if (!def) return renderMenu();
     const combo = e.key === 'Backspace' || e.key === 'Delete' ? null : { code: e.code, alt: e.altKey, shift: e.shiftKey, ctrl: e.ctrlKey, meta: e.metaKey };
     if (combo) {
@@ -1427,8 +1436,13 @@
         toast('Those keys open this menu. Pick others.');
         return renderMenu();
       }
+      // Your own tools only ever get shortcuts with Alt, Ctrl or Cmd in them: a single key is text on every site.
+      if (def.user && !combo.alt && !combo.ctrl && !combo.meta) {
+        toast('Your own tools need Alt, Ctrl or Cmd in a shortcut. Pick others.');
+        return renderMenu();
+      }
       const mine = (def.keys || []).find((k) => k.id === cap.key);
-      for (const other of tools) {
+      for (const other of every) {
         for (const k of other.keys || []) {
           if (other.id === def.id && k.id === cap.key) continue;
           if (!!k.menu !== !!(mine && mine.menu)) continue; // a key for when the menu is open never gets in the way of an everyday one
@@ -1546,7 +1560,7 @@
   //   busy      you are typing: single keys stay silent
   //   only      a tool is in a mode of its own: no other tool's single key fires
   function fireKey(e, menuKeys, busy, only) {
-    for (const bag of running.values()) {
+    for (const bag of Array.from(running.values()).concat(Array.from(userTools.bags.values()))) {
       for (const k of bag.def.keys || []) {
         if (!!k.menu !== menuKeys) continue;
         const combo = combosFor(bag.def, k).find((c) => sameCombo(e, c));

@@ -24,7 +24,9 @@ function build(opts) {
   // Tests can hand in extra tool sources (for example a small stand-in tool). They are wrapped like any other tool
   // and never end up in dist/, because `node build.js` passes no options.
   for (const x of (opts && opts.extra) || []) parts.push(`  /* ${bar}\n     TEST EXTRA: ${x.name}\n     ${bar} */\n  {\n` + String(x.code).replace(/\s+$/, '') + '\n  }\n');
-  return header + "\n(function () {\n  'use strict';\n\n" + core.join('\n') + '\n' + parts.join('\n') + '\n' + read('90-boot.js') + '})();\n';
+  // Kit's version, from the header, for the one place that needs it in words (CORE 7's "Send to Claude Code").
+  const version = (/@version\s+(\S+)/.exec(header) || [])[1] || '';
+  return header + "\n(function () {\n  'use strict';\n\n" + core.join('\n').split('@KIT_VERSION@').join(version) + '\n' + parts.join('\n') + '\n' + read('90-boot.js') + '})();\n';
 }
 
 if (require.main === module) {

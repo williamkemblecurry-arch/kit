@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.4.0
+// @version      1.5.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -62,6 +62,9 @@
     or saved until you press the button on that card. Every script is shown to you first.
   - Tools you add this way are listed under "Your tools" in the menu. They run where the site's
     own scripts run, so they cannot reach Tampermonkey, Kit's saved data or your key.
+  - Since 1.5.0 such a tool can have its own settings, shortcuts and buttons and show what it is
+    doing in its part of the menu, Claude can change one when you accept its card, and a change
+    to Kit itself goes to Claude Code through a link you click.
   - Your chats are saved inside Tampermonkey on this computer (only what you typed and what Claude
     answered), so a conversation carries on across pages and sites, and the Chats button lists them.
 
