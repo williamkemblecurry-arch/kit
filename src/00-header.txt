@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.8.0
+// @version      1.9.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -101,6 +101,10 @@
   COPY WITH SOURCE  (Alt+Shift+C)
   Select some text and press the shortcut to copy it with the page's title, site, address and the
   date, and a link that jumps straight to that passage.
+
+  SEND TO CLAUDE  (Alt+Shift+Q)
+  Select some text and press the shortcut to open Claude with it, and the page it came from, filled in as a draft
+  that is only sent when you send it yourself.
 
   CITATION MAKER  (Alt+Shift+R)
   Press the shortcut for a panel with an MLA, APA and Chicago citation of the page, made from what the page says about
