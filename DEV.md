@@ -104,8 +104,8 @@ Kit.tool({
 
 Modifier shortcuts already taken (do not reuse): Alt+Shift+K and Ctrl+Shift+K (Kit menu), Alt+Shift+H and Ctrl+Shift+H
 (Hide and edit; the old separate Vanish script uses the same two), Alt+Shift+L (clean links), Alt+Shift+M (the Claude
-chat), Alt+Shift+N (Video notes), Alt+Shift+C (Copy with source). On a Mac every Alt+Shift default also answers to
-Control+Shift with the same letter (see below), so there Control+Shift+K, H, L, M, N and C are taken too. Avoid Alt+Shift+T, B, A, I (browser shortcuts on
+chat), Alt+Shift+N (Video notes), Alt+Shift+C (Copy with source), Alt+Shift+R (Citation maker). On a Mac every Alt+Shift
+default also answers to Control+Shift with the same letter (see below), so there Control+Shift+K, H, L, M, N, C and R are taken too. Avoid Alt+Shift+T, B, A, I (browser shortcuts on
 Windows). Your spec lists yours. Menu keys taken (single keys that work only while Kit's menu is open): H, E, F, C
 (Hide and edit). Single keys taken while a video is on the page, and never while typing: D, S, R, G, X, Z, P (Video
 keys) and N (Video notes); with no video they go to the site untouched.
@@ -280,7 +280,8 @@ describes the suites and the harness; the long lists below are now a menu to pic
 
 The test files: `clean-links`, `assistant`, `security`, `vanish` (every check of the old Vanish script's own tests),
 `vanish-kit` (what is new with Hide and edit as a Kit tool), `anywhere` (shortcuts inside frames, and on a Mac),
-`video-keys` (with the video bridge), `video-notes`, `windows` (moving and resizing Kit's windows) and `copy-source`.
+`video-keys` (with the video bridge), `video-notes`, `windows` (moving and resizing Kit's windows), `copy-source` and
+`cite` (which checks the citation formats by running the formatting part of `src/tools/cite.js` directly in the page).
 Some of them can run one part alone while you work on it: `node test/vanish-kit.test.js keys` (the parts are `move`,
 `switches`, `keys`, `chat`, `apart`, `pictures`), `node test/security.test.js typing` (typing into every kind of
 box, in both worlds), `node test/video-keys.test.js frames` (`top`, `frames`, `forged`, `none`, `speed`, `modes`,
