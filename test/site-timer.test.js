@@ -68,17 +68,26 @@ const TODAY = back(0);
   const other = await t.context.newPage();
   await other.goto(ADDR);
   await other.waitForTimeout(200);
+  // The page clock is shared by both tabs, and only the window in front has focus, so the tabs take turns. After its
+  // turn a tab loses focus and gets 15 more seconds to save what it counted.
+  const focus = (p, on) => p.evaluate((on) => (on ? delete document.hasFocus : (document.hasFocus = () => false)), on);
   const before = secs();
+  await focus(other, false);
   await move();
+  await run(30000);
+  await focus(page, false);
+  await run(15000);
+  await t.wait(300);
+  await focus(other, true);
   await move(other);
-  for (let i = 0; i < 2; i++) {
-    // each tab has its own clock: take turns, so their saves interleave
-    await run(15000);
-    await other.clock.runFor(15000);
-  }
+  await run(30000);
+  await focus(other, false);
+  await run(15000);
+  await t.wait(300);
+  await focus(page, true);
   await other.close();
   const both = secs() - before;
-  t.check('two tabs of the same site each add their seconds', both >= 56 && both <= 62, { before, both, data: data().days });
+  t.check('two tabs of the same site each add their seconds', both >= 58 && both <= 62, { before, both, data: data().days });
 
   // 3. the menu: today, this site's last 7 days and today's top 8 sites
   const days = {};
