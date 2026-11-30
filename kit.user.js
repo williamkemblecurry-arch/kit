@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.2.0
+// @version      1.3.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -40,6 +40,10 @@
   On a Mac, Option+Shift with a letter normally types a symbol. So there every shortcut that is
   written Alt+Shift+letter also works as Control+Shift+letter, until you change it. The shortcuts
   also work when the cursor is inside a frame within the page (an embedded editor, say).
+
+  Kit's windows (the menu, the chat, Video notes and the Hide and edit bar) can be moved by dragging
+  their title bar and resized from any edge; Kit remembers where you put them, on every site.
+  Double-click a title bar to put that window back.
 
   Everything Kit saves (settings, highlights, drafts, notes, time totals) stays inside Tampermonkey
   on this computer. Nothing is sent anywhere, with one exception that only happens when you ask:
@@ -514,6 +518,13 @@
           for (const code of ['Enter', 'NumpadEnter', 'Escape']) owed.set(code, Infinity);
           return true;
         },
+        // Makes one of the tool's floating pieces a window the user can move and resize (see uiWindow in CORE 4).
+        // Its place is saved under the tool's id (or o.id), and it is let go of when the tool stops.
+        window(el, o) {
+          const win = uiWindow(el, Object.assign({ id: def.id }, o || {}));
+          bag.dispose.push(() => win.off());
+          return win;
+        },
         // Room kept free along the bottom edge (for a bar of the tool's own): messages and the chat move up by this much.
         lift(px) {
           setLift(def.id, px);
@@ -644,6 +655,17 @@
     'svg{flex:none}',
     '.layer{position:fixed;inset:0;pointer-events:none}',
     '.layer>*{pointer-events:auto}',
+    /* windows you can move and resize: the title bar, the edges, and what Kit measures the screen with */
+    '[data-kit-handle]{cursor:move;-webkit-user-select:none;user-select:none;touch-action:none}',
+    '.kit-rz{position:absolute;z-index:4;pointer-events:auto;touch-action:none}',
+    '.kit-rz.n,.kit-rz.s{left:12px;right:12px;height:5px;cursor:ns-resize}',
+    '.kit-rz.e,.kit-rz.w{top:12px;bottom:12px;width:5px;cursor:ew-resize}',
+    '.kit-rz.n{top:0}', '.kit-rz.s{bottom:0}', '.kit-rz.e{right:0}', '.kit-rz.w{left:0}',
+    '.kit-rz.ne,.kit-rz.nw,.kit-rz.se,.kit-rz.sw{width:12px;height:12px}',
+    '.kit-rz.ne{top:0;right:0;cursor:nesw-resize}', '.kit-rz.sw{bottom:0;left:0;cursor:nesw-resize}',
+    '.kit-rz.nw{top:0;left:0;cursor:nwse-resize}', '.kit-rz.se{bottom:0;right:0;cursor:nwse-resize}',
+    '.root.dragging,.root.dragging *{-webkit-user-select:none!important;user-select:none!important}',
+    '.view{position:fixed;inset:0;visibility:hidden;pointer-events:none}',
     /* shared pieces any tool may use */
     '.card{background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 44px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.3);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4)}',
     '.b{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 10px;border-radius:9px;background:var(--raise);white-space:nowrap;transition:background .12s}',
@@ -811,7 +833,8 @@
     ui.toasts = h('div', { class: 'toasts' });
     ui.pickbox = h('div', { class: 'pickbox' });
     ui.picktag = h('div', { class: 'picktag', hidden: true });
-    ui.root = h('div', { class: 'root' }, ui.pickbox, ui.picktag, ui.toasts);
+    ui.view = h('div', { class: 'view' });
+    ui.root = h('div', { class: 'root' }, ui.view, ui.pickbox, ui.picktag, ui.toasts);
     if (ui.lifts.size) ui.root.style.setProperty('--lift', Math.max(0, ...ui.lifts.values()) + 'px');
     ui.shadow.append(ui.root);
     setSheets();
@@ -891,6 +914,258 @@
     if (ui.root) ui.root.style.setProperty('--lift', Math.max(0, ...ui.lifts.values()) + 'px');
   }
 
+  /* ---- windows you can move and resize (the menu, the chat, and tools' panels) ----
+     Press on a window's title bar and drag to move it; drag any edge or corner to resize it; double-click the
+     title bar to put it back. Esc during a drag puts it back where the drag started. Where each window was put is
+     saved in "kit:layout" as { <window id>: { ax, ay, x, y, w, h } }: ax and ay name the corner it is measured from
+     (the one nearest the window's middle: left or right, top or bottom; the bar's T key also uses "center"), x and
+     y are the distances from that corner, w and h the size (null: the window's usual size, its height then follows
+     what is in it). A window nobody has placed has no entry and sits where its stylesheet puts it. A saved place
+     that does not fit the browser window is shown moved in and shrunk to fit, without changing what is saved.
+     Only real presses and moves of the mouse count, like everything else in Kit's interface. */
+  const LAYOUT_KEY = 'kit:layout';
+  const wins = new Map(); // window id -> { id, el, handle, resize, min, changed }
+  let winLayout = null; // what is saved, read once and then kept up to date
+  let winDrag = null; // the move or resize going on right now
+  let winHeard = false;
+  const NO_DRAG = 'button,a,input,textarea,select,option,label,[contenteditable],[role=button],[role=switch]';
+  const WIN_PROPS = ['left', 'top', 'right', 'bottom', 'width', 'height', 'max-width', 'max-height', 'transform'];
+  const winClamp = (n, lo, hi) => Math.max(lo, Math.min(n, Math.max(lo, hi)));
+  const winNum = (n) => typeof n === 'number' && isFinite(n);
+  const winSize = (n) => n === null || (winNum(n) && n > 0);
+  const winOk = (p) => !!p && typeof p === 'object' && ['left', 'right', 'center'].includes(p.ax) && ['top', 'bottom'].includes(p.ay) && winNum(p.x) && winNum(p.y) && winSize(p.w) && winSize(p.h);
+  function winRead() {
+    const l = readJson(LAYOUT_KEY, {});
+    winLayout = l && typeof l === 'object' && !Array.isArray(l) ? l : {};
+    return winLayout;
+  }
+  const winPlace = (id) => {
+    const p = (winLayout || winRead())[id];
+    return winOk(p) && safeApply(safeHasOwn, winLayout, [id]) ? p : null;
+  };
+  // The part of the screen that Kit's windows can use (without the page's scroll bars).
+  function winView() {
+    ensureUi();
+    return { w: ui.view.clientWidth || window.innerWidth, h: ui.view.clientHeight || window.innerHeight };
+  }
+  const winSet = (s, prop, value) => {
+    if (s.getPropertyValue(prop) !== value) {
+      if (value === '') s.removeProperty(prop);
+      else s.setProperty(prop, value);
+    }
+  };
+  // Puts one window where it is saved (fitted to the screen), or back where its stylesheet puts it.
+  function winApply(w) {
+    const el = w.el;
+    const s = el.style;
+    const p = winPlace(w.id);
+    if (!p) {
+      for (const prop of WIN_PROPS) winSet(s, prop, '');
+      el.removeAttribute('data-placed');
+      return;
+    }
+    el.setAttribute('data-placed', '');
+    const v = winView();
+    const tall = w.resize === 'both' && p.h !== null; // a height of its own; otherwise it follows what is in it
+    winSet(s, 'right', 'auto');
+    winSet(s, 'transform', 'none');
+    winSet(s, 'width', p.w !== null ? Math.round(Math.min(p.w, v.w)) + 'px' : '');
+    winSet(s, 'max-width', p.w !== null ? 'none' : '');
+    winSet(s, 'height', tall ? Math.round(Math.min(p.h, v.h)) + 'px' : '');
+    if (!el.isConnected || !el.getClientRects().length) return; // hidden: placed when it is shown
+    const rw = el.offsetWidth;
+    const left = p.ax === 'left' ? p.x : p.ax === 'right' ? v.w - p.x - rw : (v.w - rw) / 2 + p.x;
+    winSet(s, 'left', Math.round(winClamp(left, 0, v.w - rw)) + 'px');
+    if (tall) {
+      winSet(s, 'max-height', 'none');
+      const rh = el.offsetHeight;
+      winSet(s, 'top', Math.round(winClamp(p.ay === 'top' ? p.y : v.h - p.y - rh, 0, v.h - rh)) + 'px');
+      winSet(s, 'bottom', 'auto');
+      return;
+    }
+    // Following its content: measured from the saved edge, and never taller than the room left on screen.
+    const y = Math.round(winClamp(p.y, 0, v.h - Math.min(w.min.h, v.h)));
+    winSet(s, p.ay === 'top' ? 'top' : 'bottom', y + 'px');
+    winSet(s, p.ay === 'top' ? 'bottom' : 'top', 'auto');
+    winSet(s, 'max-height', v.h - y + 'px');
+  }
+  function winApplyAll() {
+    for (const w of wins.values()) if (!winDrag || winDrag.w !== w) winApply(w);
+    for (const w of wins.values()) if (w.changed) w.changed();
+  }
+  // Saves one window's place (null: back to where it started), here and for every other open tab.
+  function winSave(id, p) {
+    const all = winRead();
+    if (p) all[id] = p;
+    else delete all[id];
+    writeJson(LAYOUT_KEY, all);
+    const w = wins.get(id);
+    if (w) {
+      winApply(w);
+      if (w.changed) w.changed();
+    }
+  }
+  // Every window back to where it started. Works without reaching any window (from Tampermonkey's toolbar menu).
+  function winResetAll() {
+    writeJson(LAYOUT_KEY, {});
+    winLayout = {};
+    winApplyAll();
+    if (IS_TOP) toast('Kit\'s windows are back where they started.');
+  }
+
+  function winStart(w, e, edge) {
+    if (!e.isTrusted || e.button !== 0 || winDrag) return;
+    if (!edge) {
+      const hit = e.target && e.target.closest ? e.target.closest(NO_DRAG) : null;
+      if (hit && w.handle.contains(hit)) return; // a button or a box in the title bar does its own job
+    }
+    const r = w.el.getBoundingClientRect();
+    winDrag = { w, edge, id: e.pointerId, src: e.currentTarget, sx: e.clientX, sy: e.clientY, r, moved: false };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId); // the moves keep coming here, even over a frame
+    } catch (_) {}
+  }
+  function winMove(e) {
+    const d = winDrag;
+    if (!d || !e.isTrusted || e.pointerId !== d.id) return;
+    const dx = e.clientX - d.sx;
+    const dy = e.clientY - d.sy;
+    if (!d.moved) {
+      if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return; // a click, not a drag (yet)
+      d.moved = true;
+      ui.root.classList.add('dragging');
+    }
+    const w = d.w;
+    const r = d.r;
+    const s = w.el.style;
+    const v = winView();
+    const tall = w.resize === 'both' && (w.el.style.height !== '' || /[ns]/.test(d.edge || ''));
+    let left = r.left;
+    let top = r.top;
+    let width = r.width;
+    let height = r.height;
+    if (!d.edge) {
+      left = winClamp(r.left + dx, 0, v.w - r.width);
+      top = winClamp(r.top + dy, 0, v.h - (tall ? r.height : Math.min(r.height, w.min.h)));
+    } else {
+      const minW = Math.min(w.min.w, v.w);
+      const minH = Math.min(w.min.h, v.h);
+      if (d.edge.includes('e')) width = winClamp(r.width + dx, minW, v.w - r.left);
+      if (d.edge.includes('w')) {
+        left = winClamp(r.left + dx, 0, r.right - minW);
+        width = r.right - left;
+      }
+      if (d.edge.includes('s')) height = winClamp(r.height + dy, minH, v.h - r.top);
+      if (d.edge.includes('n')) {
+        top = winClamp(r.top + dy, 0, r.bottom - minH);
+        height = r.bottom - top;
+      }
+      if (/[ew]/.test(d.edge)) {
+        winSet(s, 'width', Math.round(width) + 'px');
+        winSet(s, 'max-width', 'none');
+      }
+      if (/[ns]/.test(d.edge)) winSet(s, 'height', Math.round(height) + 'px');
+    }
+    winSet(s, 'left', Math.round(left) + 'px');
+    winSet(s, 'top', Math.round(top) + 'px');
+    winSet(s, 'right', 'auto');
+    winSet(s, 'bottom', 'auto');
+    winSet(s, 'transform', 'none');
+    winSet(s, 'max-height', tall ? 'none' : Math.round(v.h - top) + 'px');
+  }
+  // The drag is over: save where the window is now, measured from its nearest corner. cancel: put it back.
+  function winEnd(e, cancel) {
+    const d = winDrag;
+    if (!d || (e && (!e.isTrusted || e.pointerId !== d.id))) return;
+    winDrag = null;
+    ui.root.classList.remove('dragging');
+    try {
+      d.src.releasePointerCapture(d.id);
+    } catch (_) {}
+    if (!d.moved) return;
+    const w = d.w;
+    if (cancel) return void winApply(w);
+    const r = w.el.getBoundingClientRect();
+    const v = winView();
+    const old = winPlace(w.id);
+    const ax = r.left + r.width / 2 < v.w / 2 ? 'left' : 'right';
+    const ay = r.top + r.height / 2 < v.h / 2 ? 'top' : 'bottom';
+    const edge = d.edge || '';
+    winSave(w.id, {
+      ax,
+      ay,
+      x: Math.round(ax === 'left' ? r.left : v.w - r.right),
+      y: Math.round(ay === 'top' ? r.top : v.h - r.bottom),
+      w: /[ew]/.test(edge) ? Math.round(r.width) : old ? old.w : null,
+      h: w.resize !== 'both' ? null : /[ns]/.test(edge) ? Math.round(r.height) : old ? old.h : null,
+    });
+  }
+  // Esc during a drag puts the window back where the drag started (see onKeyDown).
+  function winKey(e) {
+    if (!winDrag || e.key !== 'Escape') return false;
+    swallow(e);
+    winEnd(null, true);
+    return true;
+  }
+
+  // Makes `el` (a window with position: fixed) movable by `handle` and resizable from its edges.
+  //   resize: 'both' (every edge and corner), 'x' (left and right edges; the height follows the content) or false
+  //   min: { w, h } the smallest size.  changed(): called after the window's place changed.
+  // Returns { apply, place(p), get(), reset(), off() }.
+  function uiWindow(el, o) {
+    ensureUi();
+    const w = { id: String(o.id), el, handle: o.handle || el, resize: o.resize === 'x' || o.resize === false ? o.resize : 'both', min: { w: (o.min && o.min.w) || 220, h: (o.min && o.min.h) || 120 }, changed: o.changed, parts: [] };
+    wins.set(w.id, w);
+    const listen = (node, edge) => {
+      node.addEventListener('pointerdown', (e) => winStart(w, e, edge));
+      node.addEventListener('pointermove', winMove);
+      node.addEventListener('pointerup', (e) => winEnd(e, false));
+      node.addEventListener('pointercancel', (e) => winEnd(e, true));
+      node.addEventListener('lostpointercapture', (e) => winEnd(e, false));
+    };
+    w.handle.setAttribute('data-kit-handle', '');
+    listen(w.handle, null);
+    w.handle.addEventListener('dblclick', (e) => {
+      if (!e.isTrusted) return;
+      const hit = e.target && e.target.closest ? e.target.closest(NO_DRAG) : null;
+      if (!(hit && w.handle.contains(hit))) winSave(w.id, null);
+    });
+    for (const edge of w.resize === 'both' ? ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'] : w.resize === 'x' ? ['e', 'w'] : []) {
+      const g = h('div', { class: 'kit-rz ' + edge });
+      listen(g, edge);
+      el.append(g);
+      w.parts.push(g);
+    }
+    if (!winHeard) {
+      winHeard = true;
+      window.addEventListener('resize', winApplyAll);
+      // Moved in another tab: moved here too, straight away.
+      if (typeof GM_addValueChangeListener === 'function') {
+        GM_addValueChangeListener(LAYOUT_KEY, (name, oldValue, newValue, remote) => {
+          if (!remote) return;
+          winRead();
+          winApplyAll();
+        });
+      }
+      if (typeof ResizeObserver === 'function') ui.watchWins = new ResizeObserver((list) => {
+        for (const x of list) for (const one of wins.values()) if (one.el === x.target && (!winDrag || winDrag.w !== one)) winApply(one);
+      });
+    }
+    if (ui.watchWins) ui.watchWins.observe(el); // a window that is shown (or changes size) is fitted again
+    winApply(w);
+    return {
+      apply: () => winApply(w),
+      place: (p) => winSave(w.id, winOk(p) ? p : null),
+      get: () => winPlace(w.id),
+      reset: () => winSave(w.id, null),
+      off() {
+        if (wins.get(w.id) === w) wins.delete(w.id);
+        if (ui.watchWins) ui.watchWins.unobserve(el);
+        for (const g of w.parts) g.remove();
+      },
+    };
+  }
+
   let menuEscOff = null;
   const menuWatch = new Set(); // tools that want to know when the menu opens (true) or closes (false)
   const tellMenu = (open) => {
@@ -910,16 +1185,14 @@
     if (typeof at === 'string') ui.open.add(at);
     if (!ui.menu) {
       ui.menuBody = h('div', { class: 'mb' });
-      ui.menu = h(
-        'div',
-        { class: 'menu card', hidden: true },
-        h('div', { class: 'mh' }, h('div', { class: 'brand' }, h('span', { class: 'dot' }), 'Kit'), h('span', { class: 'site', text: HOST, title: HOST }), h('kbd', { text: comboLabel(MENU_SHOWN[0]), title: 'Opens and closes this menu  (' + combosLabel(MENU_SHOWN) + ')' }), h('button', { class: 'ib', type: 'button', title: 'Close  (Esc)', onclick: closeMenu }, icon(I.x))),
-        ui.menuBody
-      );
+      const head = h('div', { class: 'mh', title: 'Drag to move. Double-click to put it back.' }, h('div', { class: 'brand' }, h('span', { class: 'dot' }), 'Kit'), h('span', { class: 'site', text: HOST, title: HOST }), h('kbd', { text: comboLabel(MENU_SHOWN[0]), title: 'Opens and closes this menu  (' + combosLabel(MENU_SHOWN) + ')' }), h('button', { class: 'ib', type: 'button', title: 'Close  (Esc)', onclick: closeMenu }, icon(I.x)));
+      ui.menu = h('div', { class: 'menu card', hidden: true }, head, ui.menuBody);
       ui.root.append(ui.menu);
+      ui.menuWin = uiWindow(ui.menu, { id: 'menu', handle: head, min: { w: 300, h: 200 } });
     }
     ui.menuOpen = true;
     ui.menu.hidden = false;
+    ui.menuWin.apply();
     if (!menuEscOff) menuEscOff = pushEsc(closeMenu);
     renderMenu();
     if (typeof at === 'string') {
@@ -1208,6 +1481,7 @@
     }
     gmKey = key;
     gmIds.push(GM_registerMenuCommand('Open the Kit menu  (' + (IS_MAC ? combosLabel(MENU_SHOWN) : comboLabel(MENU_KEYS[0])) + ')', toggleMenu));
+    gmIds.push(GM_registerMenuCommand('Put Kit\'s windows back where they started', winResetAll));
     gmIds.push(
       GM_registerMenuCommand(kitPausedHere() ? 'Resume Kit on this site' : 'Pause Kit on this site', () =>
         changeSettings((x) => {
@@ -1338,6 +1612,7 @@
 
   function onKeyDown(e) {
     owed.delete(e.code);
+    if (winKey(e)) return; // Esc while a window is being dragged
     if (ui.capture) return captureKey(e);
     if (IS_TOP && MENU_KEYS.some((c) => sameCombo(e, c))) {
       swallow(e);
@@ -2058,7 +2333,7 @@
     id: 'claude',
     name: 'Claude',
     blurb: 'Chat with Claude about this page and your tools. It can make new tools for you.',
-    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app.',
+    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started.',
     keys: [{ id: 'open', label: 'Open or close the chat', combo: { code: 'KeyM', alt: true, shift: true } }],
     options: [
       { id: 'model', label: 'Model', type: 'select', default: ASST_MODELS[0][0], choices: ASST_MODELS },
@@ -2083,7 +2358,10 @@
         ],
       },
     ],
-    actions: [{ id: 'open', label: 'Open the chat', run: () => asstOpen() }],
+    actions: [
+      { id: 'open', label: 'Open the chat', run: () => asstOpen() },
+      { id: 'windows', label: 'Put Kit\'s windows back where they started', run: () => winResetAll() },
+    ],
     start(ctx) {
       asst.ctx = ctx;
       ctx.onKey('open', () => asstToggle());
@@ -2495,6 +2773,7 @@
   function asstManual(level) {
     const L = level || 0;
     const out = ['Kit menu shortcut: ' + MENU_SHOWN.map(asstKeyWords).join(' or ') + '. Current site: ' + HOST + '. Kit is ' + (kitPausedHere() ? 'PAUSED on this site, so no tool runs here' : 'on for this site') + '.'];
+    out.push('Windows: the menu, the chat, the Video notes panel and the Hide and edit bar can be moved by dragging their title bar, resized from any edge or corner, and put back by double-clicking the title bar. The Claude tool\'s action "windows" puts all of them back.');
     const world = asstWorld();
     if (world) out.push(world === 'apart' ? 'Protection on this page: full. Kit runs apart from the page\'s own scripts, which cannot read the API key or press Kit\'s buttons.' : 'Protection on this page: reduced. Tampermonkey is running Kit inside the page, so the API key should only be used on sites the person trusts.');
     for (const def of tools) {
@@ -2949,9 +3228,10 @@
   const ASST_CSS = [
     /* --lift is the room a tool keeps free along the bottom edge for a bar of its own (ctx.ui.lift); the chat sits above it */
     '.asst-win{position:fixed;right:16px;bottom:calc(16px + var(--lift,0px));z-index:5;width:min(380px,calc(100vw - 24px));max-height:min(560px,calc(100vh - 32px - var(--lift,0px)));display:flex;flex-direction:column;overflow:hidden;animation:rise .18s ease-out}',
-    /* with the menu open (top right), the chat moves over so the two sit side by side; on a narrow window they share the height */
-    '.root:has(.menu:not([hidden])) .asst-win{right:448px}',
-    '@media (max-width:860px){.root:has(.menu:not([hidden])) .asst-win{right:16px;max-height:calc(50vh - 22px - var(--lift,0px))}.root:has(.asst-win:not([hidden])) .menu{max-height:calc(50vh - 22px)}}',
+    /* with the menu open (top right), the chat moves over so the two sit side by side; on a narrow window they share the
+       height. Only while both are where they start: once you have placed either one, nothing moves it for you. */
+    '.root:has(.menu:not([hidden]):not([data-placed])) .asst-win:not([data-placed]){right:448px}',
+    '@media (max-width:860px){.root:has(.menu:not([hidden]):not([data-placed])) .asst-win:not([data-placed]){right:16px;max-height:calc(50vh - 22px - var(--lift,0px))}.root:has(.asst-win:not([hidden]):not([data-placed])) .menu:not([data-placed]){max-height:calc(50vh - 22px)}}',
     '.asst-head{flex:none;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;border-bottom:1px solid var(--line)}',
     '.asst-head>svg{color:var(--acc)}',
     '.asst-title{font-weight:700}',
@@ -3048,18 +3328,19 @@
       'What gets sent'
     );
     el.route = h('span', { class: 'asst-route' });
-    asst.win = h(
+    el.head = h(
       'div',
-      { class: 'asst-win card', hidden: true },
-      h(
-        'div',
-        { class: 'asst-head' },
+      { class: 'asst-head', title: 'Drag to move. Double-click to put it back.' },
         icon(ASST_I.chat, 16),
         h('span', { class: 'asst-title', text: 'Claude' }),
         el.route,
         h('button', { class: 'ib', type: 'button', title: 'Settings: how Kit reaches Claude', onclick: () => asstShowSetup(!asst.setup) }, icon(ASST_I.gear)),
         h('button', { class: 'ib', type: 'button', title: 'Close  (Esc)', onclick: () => asstClose() }, icon(I.x))
-      ),
+    );
+    asst.win = h(
+      'div',
+      { class: 'asst-win card', hidden: true },
+      el.head,
       el.body,
       h(
         'div',
@@ -3071,6 +3352,7 @@
         el.sent
       )
     );
+    asst.place = uiWindow(asst.win, { id: 'chat', handle: el.head, min: { w: 280, h: 220 } });
   }
 
   function asstOpen(quiet) {
@@ -3080,6 +3362,7 @@
     const layer = asst.ctx.ui.layer();
     if (asst.win.parentNode !== layer) layer.append(asst.win);
     asst.win.hidden = false;
+    asst.place.apply();
     if (!asst.escOff) asst.escOff = asst.ctx.onEsc(() => asstClose());
     if (asstByKey() && !asstKey() && !asst.setup) asstShowSetup(true); // first use: the key goes in here
     asstSync();
@@ -5659,7 +5942,7 @@
         el.setAttribute('data-kv-focus', '');
         for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) a.setAttribute('data-kv-focus-path', '');
         focused.el = el;
-        ui.top = false; // the kept part moves to the top of the window, so the bar belongs at the bottom
+        if (barAtTop()) moveBar(false); // the kept part moves to the top of the window, so the bar belongs at the bottom
         clearInterval(focused.watch);
         focused.watch = setInterval(() => {
           if (focused.el && !focused.el.isConnected) clearFocus();
@@ -6018,7 +6301,7 @@
         ui.bar = h(
           'div',
           { class: 'vanish-bar card', hidden: true },
-          h('div', { class: 'vanish-r1' }, h('div', { class: 'vanish-brand' }, h('span', { class: 'vanish-dot' }), TOOL_NAME, ui.modeTag), ui.chip, ui.seg),
+          h('div', { class: 'vanish-r1' }, (ui.brand = h('div', { class: 'vanish-brand', title: 'Drag to move. Double-click to put it back.' }, h('span', { class: 'vanish-dot' }), TOOL_NAME, ui.modeTag)), ui.chip, ui.seg),
           ui.tools,
           h(
             'div',
@@ -6036,6 +6319,9 @@
         );
         ui.dock = h('div', { class: 'vanish-dock' }, ui.bar);
         layer.append(ui.boxLayer, ui.tag, ui.dock);
+        // The bar is a window: drag its "Hide and edit" title to move it, drag its left or right edge to change its
+        // width (its height follows what is in it). Kit remembers where (see ctx.ui.window).
+        ui.win = ctx.ui.window(ui.dock, { handle: ui.brand, resize: 'x', min: { w: 420, h: 60 }, changed: () => renderBar() });
       }
 
       /* ---- highlight boxes ---- */
@@ -6186,7 +6472,7 @@
       function renderBar() {
         if (dead || !ui.boxLayer) return;
         ui.bar.hidden = !picker.on;
-        ui.dock.classList.toggle('top', ui.top);
+        ui.dock.classList.toggle('top', barAtTop());
         if (!picker.on) return ctx.ui.lift(0);
         const mode = picker.mode;
         const cur = picker.cur;
@@ -6252,14 +6538,26 @@
         ui.peekBtn.classList.toggle('on', ui.peek);
         const n = rulesHere().length + wordsHere().length;
         ui.rulesN.textContent = n ? String(n) : '';
-        // Kit's small messages (and the chat) sit above the bar while it is along the bottom edge.
-        ctx.ui.lift(ui.top ? 0 : ui.bar.offsetHeight + 8);
+        // Kit's small messages (and the chat) sit above the bar while it is where it starts: bottom centre.
+        ctx.ui.lift(barAtHome() ? ui.bar.offsetHeight + 8 : 0);
       }
 
-      function flipDock() {
-        ui.top = !ui.top;
+      // Where the bar is: placed in the top half of the window, or where it starts (bottom centre, 16 pixels up).
+      const barAtTop = () => {
+        const p = ui.win ? ui.win.get() : null;
+        return !!p && p.ay === 'top';
+      };
+      const barAtHome = () => {
+        const p = ui.win ? ui.win.get() : null;
+        return !p || (p.ax === 'center' && p.ay === 'bottom' && p.x === 0 && p.y === 16);
+      };
+      // T (and the bar's arrow button): top centre or bottom centre, keeping a width you have set. Saved.
+      function moveBar(top) {
+        const p = ui.win.get();
+        ui.win.place({ ax: 'center', ay: top ? 'top' : 'bottom', x: 0, y: 16, w: p ? p.w : null, h: null });
         renderBar();
       }
+      const flipDock = () => moveBar(!barAtTop());
 
       /* ---- this tool's part of Kit's menu ---- */
       // The shortcut, the bar's Menu button and M: show this tool's part of the menu, or close the menu if it is showing.
@@ -7397,11 +7695,12 @@
 
     const NOTES_CSS = [
       '.layer>.video-notes-panel{position:fixed;top:16px;right:16px;width:min(340px,calc(100vw - 24px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden;animation:rise .18s ease-out}',
-      // make room for Kit's menu and for the chat, as far as the window allows
-      '.root:has(.menu:not([hidden])) .layer>.video-notes-panel{right:448px}',
-      '.root:has(.asst-win:not([hidden])) .layer>.video-notes-panel{right:412px}',
-      '.root:has(.menu:not([hidden])):has(.asst-win:not([hidden])) .layer>.video-notes-panel{right:844px}',
-      '@media (max-width:1210px){.root:has(.menu:not([hidden])):has(.asst-win:not([hidden])) .layer>.video-notes-panel{right:448px}}',
+      // make room for Kit's menu and for the chat, as far as the window allows (only while all of them are where they
+      // start: a window you have placed stays where you put it, and is not made room for)
+      '.root:has(.menu:not([hidden]):not([data-placed])) .layer>.video-notes-panel{right:448px}',
+      '.root:has(.asst-win:not([hidden]):not([data-placed])) .layer>.video-notes-panel{right:412px}',
+      '.root:has(.menu:not([hidden]):not([data-placed])):has(.asst-win:not([hidden]):not([data-placed])) .layer>.video-notes-panel{right:844px}',
+      '@media (max-width:1210px){.root:has(.menu:not([hidden]):not([data-placed])):has(.asst-win:not([hidden]):not([data-placed])) .layer>.video-notes-panel{right:448px}}',
       '@media (max-width:820px){.root .layer>.video-notes-panel.video-notes-panel{right:12px}}',
       '.video-notes-head{display:flex;align-items:center;gap:6px;padding:9px 8px 9px 12px;border-bottom:1px solid var(--line)}',
       '.video-notes-title{flex:1;min-width:0;display:flex;align-items:center;gap:7px;font-weight:700;white-space:nowrap}',
@@ -7705,21 +8004,17 @@
         ui.box._esc = giveBack;
         ui.list = h('div', { class: 'video-notes-list' });
         ui.hint = h('div', { class: 'video-notes-hint' });
-        ui.panel = h(
+        const head = h(
           'div',
-          { class: 'video-notes-panel card', hidden: true },
-          h(
-            'div',
-            { class: 'video-notes-head' },
-            h('span', { class: 'video-notes-title' }, icon(I.note), 'Video notes', ui.count),
-            h('button', { class: 'b', type: 'button', title: 'Copy this page\'s notes as Markdown', onclick: copyAll }, icon(I.copy, 14), 'Copy all'),
-            h('button', { class: 'ib', type: 'button', title: 'Close the notes', onclick: close }, icon(I.x))
-          ),
-          h('div', { class: 'video-notes-write' }, ui.stamp, ui.box),
-          ui.list,
-          ui.hint
+          { class: 'video-notes-head', title: 'Drag to move. Double-click to put it back.' },
+          h('span', { class: 'video-notes-title' }, icon(I.note), 'Video notes', ui.count),
+          h('button', { class: 'b', type: 'button', title: 'Copy this page\'s notes as Markdown', onclick: copyAll }, icon(I.copy, 14), 'Copy all'),
+          h('button', { class: 'ib', type: 'button', title: 'Close the notes', onclick: close }, icon(I.x))
         );
+        ui.panel = h('div', { class: 'video-notes-panel card', hidden: true }, head, h('div', { class: 'video-notes-write' }, ui.stamp, ui.box), ui.list, ui.hint);
         ctx.ui.layer().append(ui.panel);
+        // Drag the title bar to move the panel, drag an edge to resize it; Kit remembers where (see ctx.ui.window).
+        ui.win = ctx.ui.window(ui.panel, { handle: head, min: { w: 260, h: 200 } });
       }
       // The keys as they are set right now, each in its own little key cap.
       function keyCaps(label) {
@@ -7783,6 +8078,7 @@
           db = read();
           address = pageAddress(ctx);
           ui.panel.hidden = false;
+          ui.win.apply();
           drawHint();
           render();
           clearInterval(watch);
