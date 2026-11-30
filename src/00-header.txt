@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.13.0
+// @version      1.14.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -125,6 +125,10 @@
   FORM SAVER
   Keeps a copy of what you type into text boxes and editors (never passwords, card numbers or codes) inside
   Tampermonkey, and when you come back to an empty box offers it back with a "Restore your draft" chip.
+
+  SITE TIMER
+  Counts the time you actually spend on each site per day (only while the tab is in front and in use) and can set a
+  daily limit per site, which shows a card over the page but never closes the tab.
 
   VIDEO KEYS AND VIDEO NOTES
   While a video is on the page, also one inside an embedded player (a frame):
