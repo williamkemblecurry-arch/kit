@@ -238,7 +238,7 @@ function routeFor(api, extraPages) {
   await setup.locator('button', { hasText: 'Test' }).click();
   await page.waitForFunction(() => /works|error|accepted|reach/i.test(window.__kitRoot.querySelector('.asst-status').textContent));
   const t0 = api.calls[0];
-  check('[setup] Test tries a typed key before it is saved, with one small request', api.calls.length === 1 && t0.body.max_tokens === 16 && !t.GM['kit:ai'] && /^It works\. Sonnet 5\.5 answered\. Press Save to keep this key\.$/.test(await status()), await status());
+  check('[setup] Test tries a typed key before it is saved, with one small request', api.calls.length === 1 && t0.body.max_tokens === 128000 && t0.body.stream === true && !t.GM['kit:ai'] && /^It works\. Sonnet 5\.5 answered\. Press Save to keep this key\.$/.test(await status()), await status());
   check('[api] exact endpoint and method, sent through GM_xmlhttpRequest', t0.url === 'https://api.anthropic.com/v1/messages' && t0.method === 'POST' && t0.gm === true, t0.url);
   check('[api] exactly the three headers', J(Object.keys(t0.headers).sort()) === '["anthropic-version","authorization","content-type"]' && t0.headers['content-type'] === 'application/json' && t0.headers['anthropic-version'] === '2026-10-21' && t0.headers['authorization'] === 'Bearer ' + KEY, Object.keys(t0.headers));
   await setup.locator('input').press('Enter');
@@ -280,7 +280,7 @@ function routeFor(api, extraPages) {
   await t.wait(40);
   await idle();
   const b1 = lastBody();
-  check('[api] the chat request has the documented shape', lastCall().url === 'https://api.anthropic.com/v1/messages' && J(Object.keys(b1).sort()) === '["max_tokens","messages","model","system"]' && b1.model === 'claude-sonnet-5-5' && b1.max_tokens === 4096 && typeof b1.system === 'string' && b1.messages.length === 1 && b1.messages[0].role === 'user' && typeof b1.messages[0].content === 'string', Object.keys(b1));
+  check('[api] the chat request has the documented shape', lastCall().url === 'https://api.anthropic.com/v1/messages' && J(Object.keys(b1).sort()) === '["max_tokens","messages","model","stream","system"]' && b1.model === 'claude-sonnet-5-5' && b1.max_tokens === 128000 && b1.stream === true && typeof b1.system === 'string' && b1.messages.length === 1 && b1.messages[0].role === 'user' && typeof b1.messages[0].content === 'string', Object.keys(b1));
   check('[sent] "What gets sent" showed exactly the text that was then sent', preview === b1.system + '\n\n── from you ──\n' + b1.messages[0].content, { a: preview.length, b: b1.system.length + b1.messages[0].content.length });
   const fixed = b1.system.slice(0, b1.system.indexOf('=== MANUAL ===')) + b1.system.slice(b1.system.indexOf('=== END OF MANUAL ==='));
   check('[prompt] the fixed part is under about 600 words (1.5.0 explains tool settings, updates and code requests)', fixed.split(/\s+/).length <= 600 && fixed.split(/\s+/).length > 250, fixed.split(/\s+/).length);
@@ -704,12 +704,14 @@ function routeFor(api, extraPages) {
   check('[limits] and one that names its own list of sites', (await ui('.asst-list .asst-ctitle', { hasText: /^Odd$/ }).count()) === 0 && /it does not say clearly where it should run/.test((await rejects()).pop()));
   await send('html in words', reply('<b>bold</b> <img src=x onerror="window.__xss=1"> done'));
   check('[safety] Claude\'s words are shown as text, never as page markup', (await lastSaid()) === '<b>bold</b> <img src=x onerror="window.__xss=1"> done' && (await ev(() => window.__xss === undefined && window.__kitRoot.querySelectorAll('.asst-list img, .asst-list b').length === 0)));
-  await send('cut', reply('x', { body: Object.assign(reply('x').body, { content: [{ type: 'text', text: 'Partial answer' }], stop_reason: 'max_tokens' }) }));
-  check('[api] an answer cut short says so', /cut short/.test((await msgs('.note')).join('|')) && (await lastSaid()) === 'Partial answer');
+  const cutReply = () => reply('x', { body: Object.assign(reply('x').body, { content: [{ type: 'text', text: 'Partial answer' }], stop_reason: 'max_tokens' }) });
+  api.queue.push(cutReply(), cutReply(), cutReply()); // since 1.6.0 a cut answer is continued up to 3 times first
+  await send('cut', cutReply());
+  check('[api] an answer still cut short after 3 continuations says so', /cut short/.test((await msgs('.note')).join('|')) && (await lastSaid()) === 'Partial answer'.repeat(4));
   await send('empty', reply('x', { body: Object.assign(reply('x').body, { content: [] }) }));
   check('[api] an empty answer says so', /Claude sent an empty answer/.test((await msgs('.note')).pop()));
   const convo = lastBody().messages;
-  check('[convo] at most 8 turns are sent, starting and ending with one of yours, taking turns', convo.length <= 8 && convo[0].role === 'user' && convo[convo.length - 1].role === 'user' && convo.every((m, i) => i === 0 || m.role !== convo[i - 1].role) && convo.filter((m) => m.content.includes('<page-outline>')).length === 1 && convo[0].content.includes('<page-outline>'), convo.map((m) => m.role));
+  check('[convo] the whole chat is sent (since 1.6.0), starting and ending with one of yours, taking turns', convo.length > 8 && convo[0].role === 'user' && convo[convo.length - 1].role === 'user' && convo.every((m, i) => i === 0 || m.role !== convo[i - 1].role) && convo.filter((m) => m.content.includes('<page-outline>')).length === 1 && convo[0].content.includes('<page-outline>'), convo.map((m) => m.role));
 
   /* ───── 7. hiding, through the stand-in hiding tool ───── */
   await send('hide the promo', reply('That only needs a rule.\n<kit-hide><selector>#target</selector><summary>Hides the promo box.</summary></kit-hide>'));
@@ -767,7 +769,7 @@ function routeFor(api, extraPages) {
   await t.wait(80);
   const callsBusy2 = api.calls.length;
   await idle();
-  check('[api] while waiting it says "Thinking…", the window stays usable, and a second Enter does not send twice', busyText === 'Thinking…' && busyMsg === 'Thinking…' && callsBusy === callsBusy2 && callsBusy2 === api.calls.length && (await lastSaid()) === 'Slow answer.' && (await input.inputValue()) === 'second while busy', { busyText, busyMsg, callsBusy, callsBusy2 });
+  check('[api] while waiting it says "Thinking…" (the button says Stop), the window stays usable, and a second Enter does not send twice', busyText === 'Stop' && busyMsg === 'Thinking…' && callsBusy === callsBusy2 && callsBusy2 === api.calls.length && (await lastSaid()) === 'Slow answer.' && (await input.inputValue()) === 'second while busy', { busyText, busyMsg, callsBusy, callsBusy2 });
   await input.fill('');
 
   /* ───── 9. point at something ───── */
@@ -967,7 +969,7 @@ function routeFor(api, extraPages) {
   await gather();
   check('[keys] across the whole run, no key or key-up meant for Kit reached the site', leaked.keys.length === 0, leaked.keys.slice(0, 10));
   check('[keys] and no text typed or pasted into the chat or a code box reached it either', leaked.typed.filter((x) => x.slice(x.indexOf(':') + 1) !== '').length === 0 && leaked.typed.length < 40, leaked.typed.filter((x) => x.slice(x.indexOf(':') + 1) !== '').slice(0, 5).map((x) => x.slice(0, 60)));
-  check('[key] the key appears in no request except as the Authorization header of the API calls', api.calls.length > 30 && api.calls.every((c) => c.url === 'https://api.anthropic.com/v1/messages' && !c.raw.includes(KEY) && Object.entries(c.headers).every(([k, v]) => (k === 'authorization') === String(v).includes(KEY))) && t.events.filter((e) => e.type === 'api').length === api.calls.length && t.events.filter((e) => e.type === 'api').every((e) => !String(e.body).includes(KEY) && !e.url.includes(KEY)) && t.events.filter((e) => e.type === 'api').every((e) => e.timeout === 90000 && e.anonymous === true && e.method === 'POST') && api.other.every((x) => !x.includes(KEY)));
+  check('[key] the key appears in no request except as the Authorization header of the API calls', api.calls.length > 30 && api.calls.every((c) => c.url === 'https://api.anthropic.com/v1/messages' && !c.raw.includes(KEY) && Object.entries(c.headers).every(([k, v]) => (k === 'authorization') === String(v).includes(KEY))) && t.events.filter((e) => e.type === 'api').length === api.calls.length && t.events.filter((e) => e.type === 'api').every((e) => !String(e.body).includes(KEY) && !e.url.includes(KEY)) && t.events.filter((e) => e.type === 'api').every((e) => e.timeout === undefined && e.anonymous === true && e.method === 'POST') && api.other.every((x) => !x.includes(KEY)));
   check('[key] and it was never in Kit\'s settings or tools', !raw('kit:settings').includes(KEY) && !raw('kit:custom').includes(KEY));
   check('[boxes] the browser\'s question box appeared for the every-website steps only: four times, each one expected', t.dialogs.length === 4 && t.dialogs.every((d) => d.scripted && d.type === 'confirm'), t.dialogs);
   const errorsA = await ev(() => window.__errors || []);

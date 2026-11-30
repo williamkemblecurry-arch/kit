@@ -149,7 +149,7 @@ const reply = (text) => ({ status: 200, body: { id: 'msg_test', type: 'message',
 
   await say('Make the Kit menu wider', 'That is a change to Kit itself.\n<kit-code-request><summary>Make the menu wider.</summary><request>Make Kit\'s menu 40 pixels wider.</request></kit-code-request>');
   const link = ui('.asst-card.code a', { hasText: 'Open in Claude Code' }).last();
-  const want = 'https://claude.ai/code?prompt=' + encodeURIComponent("Make Kit's menu 40 pixels wider.\n\nSummary: Make the menu wider.\n\nKit version: 1.5.0\n\nFollow CLAUDE.md, test, then release.") + '&repositories=williamkemblecurry-arch/kit';
+  const want = 'https://claude.ai/code?prompt=' + encodeURIComponent("Make Kit's menu 40 pixels wider.\n\nSummary: Make the menu wider.\n\nKit version: " + require('fs').readFileSync(__dirname + '/../src/00-header.txt', 'utf8').match(/@version\s+(\S+)/)[1] + "\n\nFollow CLAUDE.md, test, then release.") + '&repositories=williamkemblecurry-arch/kit';
   check('[code request] the card says it changes Kit itself, and its link opens Claude Code in a new tab with the request written in', (await link.getAttribute('href')) === want && (await link.getAttribute('target')) === '_blank' && /reaches Tampermonkey after its next update check/.test(await ui('.asst-card.code').last().textContent()), await link.getAttribute('href'));
 
   // One picture: the tool's section with its settings and its live view.

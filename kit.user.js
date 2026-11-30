@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.5.0
+// @version      1.6.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -65,6 +65,8 @@
   - Since 1.5.0 such a tool can have its own settings, shortcuts and buttons and show what it is
     doing in its part of the menu, Claude can change one when you accept its card, and a change
     to Kit itself goes to Claude Code through a link you click.
+  - Since 1.6.0 Claude's replies have no practical length limit: they show as they arrive, and a
+    Stop button ends one early.
   - Your chats are saved inside Tampermonkey on this computer (only what you typed and what Claude
     answered), so a conversation carries on across pages and sites, and the Chats button lists them.
 
@@ -2320,7 +2322,7 @@
   const ASST_REPO = 'williamkemblecurry-arch/kit'; // where "Send to Claude Code" asks for changes to Kit itself
   const ASST_CODE_LINK = 'https://claude.ai/code?prompt=';
   const ASST_CODE_MAX = 8000; // that link stays under about this many characters
-  const KIT_VERSION = '1.5.0'; // filled in by build.js from the header
+  const KIT_VERSION = '1.6.0'; // filled in by build.js from the header
   const ASST_LINK_MAX = 13000; // the app cuts a link's text at about 14,000 characters; stay well under
   const ASST_I = {
     chat: 'M4 5h16v11H10l-5 4v-4H4V5z',
@@ -2362,7 +2364,7 @@
     id: 'claude',
     name: 'Claude',
     blurb: 'Chat with Claude about this page and your tools. It can make new tools for you.',
-    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check.',
+    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived.',
     keys: [{ id: 'open', label: 'Open or close the chat', combo: { code: 'KeyM', alt: true, shift: true } }],
     options: [
       { id: 'model', label: 'Model', type: 'select', default: ASST_MODELS[0][0], choices: ASST_MODELS },
@@ -3026,6 +3028,7 @@
   function asstManual(level) {
     const L = level || 0;
     const out = ['Kit menu shortcut: ' + MENU_SHOWN.map(asstKeyWords).join(' or ') + '. Current site: ' + HOST + '. Kit is ' + (kitPausedHere() ? 'PAUSED on this site, so no tool runs here' : 'on for this site') + '.'];
+    out.push('Chat replies: no practical length limit. They show as they arrive, a reply that reaches the most Claude can write at once is continued automatically, and the person can press Stop to end one early and keep what arrived.');
     out.push('Windows: the menu, the chat, the Video notes panel and the Hide and edit bar can be moved by dragging their title bar, resized from any edge or corner, and put back by double-clicking the title bar. The Claude tool\'s action "windows" puts all of them back.');
     const world = asstWorld();
     if (world) out.push(world === 'apart' ? 'Protection on this page: full. Kit runs apart from the page\'s own scripts, which cannot read the API key or press Kit\'s buttons.' : 'Protection on this page: reduced. Tampermonkey is running Kit inside the page, so the API key should only be used on sites the person trusts.');
@@ -3129,12 +3132,16 @@
   }
 
   // Everything that goes out for one request: the instructions (with the manual as it stands this second)
-  // and the last 8 turns. The page context rides along with the first of your turns.
+  // and the whole chat. Only when the chat grows past about 400,000 characters are its oldest turns left out
+  // (`left` then says so). The page context rides along with the first of your turns.
+  const ASST_SEND_MAX = 400000;
   function asstPayload(draft) {
-    const turns = asst.history
-      .concat(draft ? [{ role: 'user', content: draft }] : [])
-      .filter((t) => t.content)
-      .slice(-8);
+    const all = asst.history.concat(draft ? [{ role: 'user', content: draft }] : []).filter((t) => t.content);
+    let from = all.length;
+    let size = 0;
+    while (from > 0 && size + all[from - 1].content.length <= ASST_SEND_MAX) size += all[--from].content.length;
+    if (from === all.length && from > 0) from--; // the newest turn always goes, however long
+    const turns = all.slice(from);
     const tidy = [];
     for (const t of turns) {
       if (tidy.length && tidy[tidy.length - 1].role === t.role) tidy.pop(); // two in a row from one side: keep the later
@@ -3148,7 +3155,7 @@
       first = false;
       return { role: 'user', content };
     });
-    return { system: asstSystem(0), messages };
+    return { system: asstSystem(0), messages, left: from > 0 };
   }
 
   /* ---- talking to the API ---- */
@@ -3165,43 +3172,192 @@
         .map((c) => c.text)
         .join('\n')
         .trim();
-      return { ok: true, text, cut: body.stop_reason === 'max_tokens' };
+      const tokens = body.usage && typeof body.usage.output_tokens === 'number' ? body.usage.output_tokens : 0;
+      return { ok: true, text, cut: body.stop_reason === 'max_tokens', tokens };
     }
     const err = body && body.error && typeof body.error === 'object' ? body.error : null;
+    return { ok: false, error: asstErrorWords(status, err) };
+  }
+  // The plain words for an error from the API, whether it came as the answer's status or in the middle of a stream.
+  function asstErrorWords(status, err) {
     const said = err && typeof err.message === 'string' ? asstWell(err.message.replace(/\s+/g, ' ').trim().slice(0, 200)) : '';
-    if (status === 401) return { ok: false, error: 'That key was not accepted.' };
-    if (status === 429) return { ok: false, error: 'Claude is busy or the key hit its limit. Try again in a moment.' };
-    if (said && (/credit balance/i.test(said) || (err && err.type === 'billing_error'))) return { ok: false, error: said };
-    return { ok: false, error: 'Claude returned an error (' + status + ')' + (said ? ': ' + said : '.') };
+    if (status === 401) return 'That key was not accepted.';
+    if (status === 429) return 'Claude is busy or the key hit its limit. Try again in a moment.';
+    if (said && (/credit balance/i.test(said) || (err && err.type === 'billing_error'))) return said;
+    return 'Claude returned an error' + (status ? ' (' + status + ')' : '') + (said ? ': ' + said : '.');
+  }
+  // An error in the middle of a stream arrives with no status of its own; this is the status that kind of error has.
+  const ASST_ERR_STATUS = new Map([
+    ['invalid_request_error', 400],
+    ['authentication_error', 401],
+    ['billing_error', 402],
+    ['permission_error', 403],
+    ['not_found_error', 404],
+    ['request_too_large', 413],
+    ['rate_limit_error', 429],
+    ['api_error', 500],
+    ['timeout_error', 504],
+    ['overloaded_error', 529],
+  ]);
+
+  // An answer that arrives a piece at a time, as "server-sent events": lines that start with "data:" and carry
+  // one small JSON message each. feed() is handed everything received so far and reads only the new, complete lines.
+  function asstStream() {
+    const s = { text: '', stop: '', tokens: 0, error: '', events: 0, seen: 0 };
+    s.feed = (all, end) => {
+      const upto = end ? all.length : all.lastIndexOf('\n') + 1;
+      if (upto <= s.seen) return;
+      const lines = all.slice(s.seen, upto).split('\n');
+      s.seen = upto;
+      for (const line of lines) {
+        if (line.slice(0, 5) !== 'data:') continue;
+        let ev = null;
+        try {
+          ev = safeApply(safeParse, undefined, [line.slice(5).trim()]);
+        } catch (_) {}
+        if (!ev || typeof ev !== 'object' || typeof ev.type !== 'string') continue;
+        s.events++;
+        asstStreamEvent(s, ev);
+      }
+    };
+    return s;
+  }
+  // What each kind of event adds. Kinds Kit does not know (and "ping", and Claude's thinking) are passed over.
+  function asstStreamEvent(s, ev) {
+    if (ev.type === 'content_block_start') {
+      const b = ev.content_block;
+      if (b && b.type === 'text') {
+        if (s.text) s.text += '\n'; // a second block of text starts on a new line, as before
+        if (typeof b.text === 'string') s.text += b.text;
+      }
+    } else if (ev.type === 'content_block_delta') {
+      const d = ev.delta;
+      if (d && d.type === 'text_delta' && typeof d.text === 'string') s.text += d.text;
+    } else if (ev.type === 'message_start') {
+      const u = ev.message && ev.message.usage;
+      if (u && typeof u.output_tokens === 'number') s.tokens = u.output_tokens;
+    } else if (ev.type === 'message_delta') {
+      if (ev.delta && typeof ev.delta.stop_reason === 'string') s.stop = ev.delta.stop_reason;
+      if (ev.usage && typeof ev.usage.output_tokens === 'number') s.tokens = ev.usage.output_tokens; // a running total
+    } else if (ev.type === 'error') {
+      const e = ev.error && typeof ev.error === 'object' ? ev.error : {};
+      s.error = asstErrorWords(ASST_ERR_STATUS.get(e.type) || 0, e);
+    }
   }
 
+  const ASST_MAX_OUT = 128000; // the longest answer, in tokens, that every model Kit offers can write in one request
+  const ASST_IDLE_MS = 60000; // give up when nothing at all has arrived for a minute
+
   // The only place the key is used: the Authorization line of a request to api.anthropic.com.
-  function asstApi(body, key) {
+  // Every request asks for the longest answer allowed, sent a piece at a time. `live` (optional) is told about
+  // the text as it arrives (live.onText), and gets live.stop, which ends the request and keeps what arrived.
+  function asstApi(body, key, live) {
     return new Promise((done) => {
+      let over = false;
+      let idle = 0;
+      let req = null;
+      const s = asstStream();
       // Whatever comes back is shown in the chat, so should an answer or an error ever repeat the key, it is blanked out first.
       const resolve = (r) => {
-        if (typeof r.text === 'string') r.text = asstBlank(r.text, key);
-        if (typeof r.error === 'string') r.error = asstBlank(r.error, key);
+        if (over) return;
+        over = true;
+        clearTimeout(idle);
+        if (live) live.stop = null;
+        for (const k of ['text', 'error', 'partial']) if (typeof r[k] === 'string') r[k] = asstBlank(r[k], key);
         done(r);
       };
+      // An answer that ended early keeps what had arrived.
+      const early = (r) => Object.assign(r, { partial: s.text, tokens: s.tokens });
+      const halt = () => {
+        try {
+          if (req && typeof req.abort === 'function') req.abort();
+        } catch (_) {}
+      };
+      const slow = () => early({ ok: false, error: 'Claude took too long to answer. Try again.' });
+      const unreachable = () => early({ ok: false, error: 'Could not reach Claude. Check your connection and try again.' });
+      // Not a fixed limit on the whole answer: the clock starts again whenever anything arrives.
+      const wake = () => {
+        clearTimeout(idle);
+        idle = setTimeout(() => {
+          resolve(slow());
+          halt();
+        }, ASST_IDLE_MS);
+      };
       if (typeof GM_xmlhttpRequest !== 'function') return resolve({ ok: false, error: 'Tampermonkey did not give Kit a way to reach Claude. Use the Claude app instead.' });
-      const unreachable = { ok: false, error: 'Could not reach Claude. Check your connection and try again.' };
       try {
-        GM_xmlhttpRequest({
+        wake();
+        req = GM_xmlhttpRequest({
           method: 'POST',
           url: ASST_API,
           headers: { 'Content-Type': 'application/json', 'anthropic-version': '2026-10-21', Authorization: 'Bearer ' + key },
-          data: safeApply(safeStringify, undefined, [body]),
-          timeout: 90000,
+          data: safeApply(safeStringify, undefined, [Object.assign({}, body, { max_tokens: ASST_MAX_OUT, stream: true })]),
           anonymous: true,
-          onload: (res) => resolve(asstReadReply({ status: res ? res.status : 0, responseText: res && typeof res.responseText === 'string' ? asstBlank(res.responseText, key) : '' })),
-          onerror: () => resolve(unreachable),
-          ontimeout: () => resolve({ ok: false, error: 'Claude took too long to answer. Try again.' }),
+          onprogress: (res) => {
+            if (over) return;
+            wake();
+            if (!res || typeof res.responseText !== 'string' || res.status >= 300) return;
+            const had = s.text.length;
+            s.feed(res.responseText, false);
+            if (s.error) {
+              resolve(early({ ok: false, error: s.error }));
+              return halt();
+            }
+            if (live && live.onText && s.text.length !== had) live.onText(asstBlank(s.text, key));
+          },
+          onload: (res) => {
+            if (over) return;
+            const status = res ? res.status : 0;
+            const all = res && typeof res.responseText === 'string' ? res.responseText : '';
+            if (status >= 200 && status < 300) {
+              s.feed(all, true);
+              if (s.error) return resolve(early({ ok: false, error: s.error }));
+              if (s.events) return resolve({ ok: true, text: s.text, cut: s.stop === 'max_tokens', tokens: s.tokens });
+            }
+            // Not a stream (an error, or an answer sent in one piece): read it as a whole.
+            resolve(asstReadReply({ status, responseText: asstBlank(all, key) }));
+          },
+          onerror: () => resolve(unreachable()),
+          onabort: () => resolve(unreachable()),
+          ontimeout: () => resolve(slow()),
         });
       } catch (_) {
-        resolve(unreachable);
+        resolve(unreachable());
       }
+      if (live && !over)
+        live.stop = () => {
+          resolve({ ok: true, stopped: true, text: s.text, tokens: s.tokens });
+          halt();
+        };
     });
+  }
+
+  // One answer, however long. When Claude reaches the most it may write in one request, Kit asks it to carry on
+  // (up to 3 times) and joins the pieces into one reply. run.show(text) is told the reply so far, run.more() when
+  // Kit starts asking for more, and run.stop (set while a request is open) ends it.
+  const ASST_MORE = 3;
+  async function asstAnswer(payload, run) {
+    let text = '';
+    let tokens = 0;
+    for (let round = 0; ; round++) {
+      const before = text;
+      run.onText = (t) => run.show(before + t);
+      const messages = round ? asstCarryOn(payload.messages, text) : payload.messages;
+      const res = await asstApi({ model: asstOpt('model'), system: payload.system, messages }, asstKey(), run);
+      tokens += res.tokens || 0;
+      if (!res.ok) return { ok: false, error: res.error, text: before + (res.partial || ''), tokens };
+      text = before + res.text;
+      if (res.stopped || run.stopped) return { ok: true, stopped: true, text, tokens };
+      if (!res.cut || round >= ASST_MORE) return { ok: true, text, tokens, cut: res.cut };
+      run.show(text);
+      run.more();
+    }
+  }
+  // The request that picks up a cut-off reply: the same conversation, with the reply so far in your last message.
+  function asstCarryOn(messages, sofar) {
+    const out = messages.slice(0, -1);
+    const lastOne = messages[messages.length - 1];
+    out.push({ role: 'user', content: lastOne.content + '\n\nYour previous response was interrupted and ended with [' + sofar + ']. Continue from where you left off.' });
+    return out;
   }
 
   /* ---- reading Claude's answer ---- */
@@ -3602,6 +3758,7 @@
     '.asst-msg.dim,.asst-msg.note{color:var(--mute)}',
     '.asst-msg.note{padding:2px 4px;font-size:12px}',
     '.asst-msg.err{background:rgba(255,107,107,.16);color:#ffd0d0}',
+    '.asst-msg.tokens{padding:0 4px;font-size:11px;color:var(--mute)}',
     '.asst-msg.hello{color:var(--mute);border:1px dashed var(--line);line-height:1.6}',
     '.asst-raw{margin-top:4px;font:500 11px/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:90px;overflow:auto;opacity:.85}',
     '.asst-card{flex:none;display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:12px;background:var(--raise);border:1px solid var(--line);font-size:12.5px}',
@@ -3680,7 +3837,7 @@
       clearTimeout(asst.sentTimer);
       asst.sentTimer = setTimeout(() => asstFoot(), 300);
     };
-    el.send = h('button', { class: 'b acc', type: 'button', onclick: () => asstSend() }, 'Send');
+    el.send = h('button', { class: 'b acc', type: 'button', onclick: () => (asst.busy ? asstStop() : asstSend()) }, 'Send'); // Stop while a reply is arriving
     el.sent = h('div', { class: 'asst-sent', hidden: true });
     el.sentBtn = h(
       'button',
@@ -3793,7 +3950,7 @@
         saved ? h('button', { class: 'b bad', type: 'button', onclick: () => asstForget() }, 'Forget key') : null
       ),
       el.status,
-      h('div', { class: 'asst-cnote', text: 'Stored only in Tampermonkey on this computer. Max, Ultra and Team plans include monthly API credits you can claim in Claude under Settings > Billing.' }),
+      h('div', { class: 'asst-cnote', text: 'Stored only in Tampermonkey on this computer. Max, Ultra and Team plans include monthly API credits you can claim in Claude under Settings > Billing. Long replies use more of your API credits.' }),
       asstWorldNote(),
       asstByKey()
         ? h('button', { class: 'asst-link', type: 'button', onclick: () => asstUseApp() }, 'Use the Claude app instead (no key)')
@@ -3841,7 +3998,7 @@
     if (!key) return asstStatus('Paste a key first.', 'bad');
     const model = asstOpt('model');
     asstStatus('Testing…');
-    asstApi({ model, max_tokens: 16, system: 'Reply with the single word: ready', messages: [{ role: 'user', content: 'ready?' }] }, key).then((res) => {
+    asstApi({ model, system: 'Reply with the single word: ready', messages: [{ role: 'user', content: 'ready?' }] }, key).then((res) => {
       if (res.ok) asstStatus('It works. ' + asstModelName(model) + ' answered.' + (typed && typed !== asstKey() ? ' Press Save to keep this key.' : ''), 'good');
       else asstStatus(res.error, 'bad');
     });
@@ -3893,7 +4050,9 @@
       case 'claude':
         return h('div', { class: 'asst-msg claude', text: item.text });
       case 'thinking':
-        return h('div', { class: 'asst-msg claude dim', text: 'Thinking…' });
+        return h('div', { class: 'asst-msg claude dim', text: item.text || 'Thinking…' });
+      case 'tokens':
+        return h('div', { class: 'asst-msg tokens', text: item.text });
       case 'error':
         return h('div', { class: 'asst-msg err', text: item.text });
       case 'reject':
@@ -3944,7 +4103,7 @@
         )
       );
     }
-    el.send.textContent = asst.busy ? 'Thinking…' : asstByKey() ? 'Send' : 'Write the request';
+    el.send.textContent = asst.busy ? 'Stop' : asstByKey() ? 'Send' : 'Write the request';
     el.route.textContent = asstByKey() ? (asstKey() ? asstModelName(asstOpt('model')) : 'Not set up yet') : 'Claude app';
     el.sentBtn.textContent = el.sent.hidden ? 'What gets sent' : 'Hide what gets sent';
     if (!el.sent.hidden) el.sent.textContent = asstPreview();
@@ -3985,7 +4144,7 @@
       if (!c || typeof c !== 'object' || !asstOkId(c.id) || !Array.isArray(c.items) || out.chats.some((x) => x.id === c.id)) continue;
       const items = [];
       for (const i of c.items) {
-        if (i && (i.role === 'user' || i.role === 'assistant') && typeof i.text === 'string' && i.text) items.push({ role: i.role, text: i.text.slice(0, ASST_ITEM_MAX), at: asstNum(i.at) });
+        if (i && (i.role === 'user' || i.role === 'assistant') && typeof i.text === 'string' && i.text) items.push(Object.assign({ role: i.role, text: i.text.slice(0, ASST_ITEM_MAX), at: asstNum(i.at) }, i.stopped === true ? { stopped: true } : null));
       }
       out.chats.push({ id: c.id, title: asstTitle(typeof c.title === 'string' ? c.title : ''), at: asstNum(c.at), updated: asstNum(c.updated), site: asstOkSite(c.site) && c.site !== '*' ? c.site : '', items });
     }
@@ -4041,7 +4200,7 @@
         s.chats.push(chat);
       }
       before = chat.items.length;
-      for (const e of entries) chat.items.push({ role: e.role, text: asstWell(String(e.text).slice(0, ASST_ITEM_MAX)), at: now });
+      for (const e of entries) chat.items.push(Object.assign({ role: e.role, text: asstWell(String(e.text).slice(0, ASST_ITEM_MAX)), at: now }, e.stopped ? { stopped: true } : null));
       chat.updated = now;
       s.current = id;
     });
@@ -4069,12 +4228,13 @@
     }
     for (const it of items.slice(asst.drawn)) {
       if (it.role === 'user') asst.items.push({ kind: 'user', text: it.text });
+      else if (it.stopped) asst.items.push({ kind: 'claude', text: it.text }, { kind: 'note', text: 'Stopped.' }); // never made into cards
       else for (const p of asstParse(it.text)) asst.items.push(Object.assign(p, { old: true }));
     }
     if (asst.items.length > 200) asst.items.splice(0, asst.items.length - 200);
     asst.drawn = items.length;
-    // What goes back to Claude is built from the saved messages, exactly as before (asstPayload takes the last turns).
-    asst.history = items.slice(-40).map((it) => ({ role: it.role, content: it.text }));
+    // What goes back to Claude is built from the saved messages (asstPayload sends all of them, up to its size limit).
+    asst.history = items.map((it) => ({ role: it.role, content: it.text }));
     asstSync();
     if (asst.el.body) asst.el.body.scrollTop = asst.el.body.scrollHeight;
   }
@@ -4230,32 +4390,88 @@
       return asstFoot();
     }
     const payload = asstPayload(text);
+    if (payload.left && asst.leftSaid !== asst.chatId) {
+      asst.leftSaid = asst.chatId; // said once per chat
+      asstPush({ kind: 'note', text: 'This chat is very long, so its oldest messages were left out of what Claude is sent.' });
+    }
     const turn = { role: 'user', content: text };
     asst.history.push(turn);
-    if (asst.history.length > 40) asst.history.splice(0, asst.history.length - 40);
     const thinking = { kind: 'thinking' };
     const chatId = asst.chatId;
     asstPush(thinking);
-    asst.busy = true;
-    asstFoot();
-    asstApi({ model: asstOpt('model'), max_tokens: 4096, system: payload.system, messages: payload.messages }, asstKey()).then((res) => {
-      asst.busy = false;
+    // The reply shows in one message that grows as it arrives. It is read for cards only once it is complete.
+    const bubble = { kind: 'claude', text: '' };
+    let more = null; // the "Continuing…" line, while Kit asks for the rest of a long reply
+    const run = { stopped: false, stop: null };
+    run.show = (sofar) => {
+      if (!sofar) return;
+      const body = asst.el.body;
+      const atEnd = !body || body.scrollHeight - body.scrollTop - body.clientHeight < 40;
+      bubble.text = sofar;
+      if (asst.items.includes(bubble)) bubble.node.textContent = sofar;
+      else {
+        asstDrop(thinking);
+        asstPush(bubble);
+        if (more) {
+          asstDrop(more); // keep "Continuing…" under the reply
+          asstPush(more);
+        }
+      }
+      if (body && atEnd) body.scrollTop = body.scrollHeight; // follow the reply, unless you scrolled up to read
+    };
+    run.more = () => {
       asstDrop(thinking);
-      if (res.ok) {
-        asst.history.push({ role: 'assistant', content: res.text });
-        asstShowReply(res.text, res.cut);
+      if (!more) asstPush((more = { kind: 'thinking', text: 'Continuing…' }));
+    };
+    asst.busy = true;
+    asst.run = run;
+    asstFoot();
+    asstAnswer(payload, run).then((res) => {
+      asst.busy = false;
+      asst.run = null;
+      asstDrop(thinking);
+      if (more) asstDrop(more);
+      const said = res.text.trim();
+      if (res.ok && !res.stopped) {
+        asstDrop(bubble);
+        asst.history.push({ role: 'assistant', content: said });
+        asstShowReply(said, res.cut);
+        if (res.tokens > 0) asstPush({ kind: 'tokens', text: asstCount(res.tokens) + (res.tokens === 1 ? ' token' : ' tokens') });
         // Saved only once it went through: your words and Claude's answer as it arrived, nothing Kit added around them.
-        asstRecord(chatId, [{ role: 'user', text }, { role: 'assistant', text: res.text }]);
+        asstRecord(chatId, [{ role: 'user', text }, { role: 'assistant', text: said }]);
+      } else if (res.ok && said) {
+        // Stopped: what arrived stays as plain words. A reply that did not finish is never made into cards.
+        asstStopped(bubble, said);
+        asstPush({ kind: 'note', text: 'Stopped.' });
+        asst.history.push({ role: 'assistant', content: said });
+        asstRecord(chatId, [{ role: 'user', text }, { role: 'assistant', text: said, stopped: true }]);
       } else {
         const i = asst.history.indexOf(turn);
         if (i >= 0) asst.history.splice(i, 1); // the request did not go through, so it can be sent again
-        asstPush({ kind: 'error', text: res.error });
+        if (said) asstStopped(bubble, said); // what arrived before it went wrong, as plain words
+        else asstDrop(bubble);
+        if (res.ok) asstPush({ kind: 'note', text: 'Stopped.' });
+        else asstPush({ kind: 'error', text: res.error });
         if (!el.input.value) el.input.value = text;
       }
       asstFoot();
       if (asst.loadLater) asstLoadChat();
     });
   }
+  // Leaves an unfinished reply on screen as plain words, marked "Stopped" when you stopped it.
+  function asstStopped(bubble, said) {
+    bubble.text = said;
+    if (asst.items.includes(bubble)) bubble.node.textContent = said;
+    else asstPush(bubble);
+  }
+  // The Stop button: ends the reply that is arriving and keeps what has arrived.
+  function asstStop() {
+    const run = asst.run;
+    if (!run || run.stopped) return;
+    run.stopped = true;
+    if (run.stop) run.stop();
+  }
+  const asstCount = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
   // "Point at something": the chat steps aside, you click one thing, and it is added to what Claude sees.
   async function asstPoint() {
