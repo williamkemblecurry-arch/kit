@@ -748,7 +748,7 @@
   // The menu's own settings, in words, for the manual.
   function asstMenuWords() {
     const say = (id) => (MENU_CHOICES[id].find((c) => c[0] === menuPref(id)) || [0, ''])[1].toLowerCase();
-    return 'Menu: a search bar at the top filters the tools (Enter opens the first match). Each tool\'s part of the menu has a Settings box: its name (the person can rename a tool; "Original name" undoes it), shortcuts, options, its switch for this site and "Reset to defaults". The gear in the menu\'s title bar opens Menu settings, changed by hand there: theme ' + say('theme') + ', text size ' + say('size') + ', width ' + say('width') + ', accent ' + say('accent') + ', spacing ' + say('density') + ', opens ' + say('place') + ', closes on a click outside: ' + (menuPref('outside') ? 'yes' : 'no') + ', tool sections start ' + say('sections') + ', tool order ' + say('sort') + '. It also lists every shortcut, warns when two clash, lets the person change the menu\'s own shortcut, and has "Reset all menu settings".';
+    return 'Menu: a search bar at the top filters the tools (Enter opens the first match). Each tool\'s part of the menu has a Settings box: its name (the person can rename a tool; "Original name" undoes it), shortcuts, options, its switch for this site and "Reset to defaults". The gear in the menu\'s title bar opens Menu settings, changed by hand there: theme ' + say('theme') + ', text size ' + say('size') + ', width ' + say('width') + ', accent ' + say('accent') + ', spacing ' + say('density') + ', opens ' + say('place') + ', closes on a click outside: ' + (menuPref('outside') ? 'yes' : 'no') + ', tool sections start ' + say('sections') + ', tool order ' + say('sort') + ', tool view ' + say('view') + ' (list; grid: small tiles with a name and a switch; gallery: larger cards with the description; clicking a tile opens its part), colours: ' + asstColoursSaid() + '. It also lists every shortcut, warns when two clash, lets the person change the menu\'s own shortcut, and has "Reset all menu settings".';
   }
 
   // level 0 is the full manual. Higher levels leave things out, for when it has to fit into a link:
@@ -3025,7 +3025,14 @@
   function asstYourTools() {
     const list = asstShownTools();
     if (!list.length) return null;
-    return [h('div', { class: 'asst-sh' }, 'Your tools', h('span', { class: 'tag', text: String(list.length) })), list.map((x) => asstCustomRow(x.s, x.i))];
+    return [h('div', { class: 'asst-sh' }, 'Your tools', h('span', { class: 'tag', text: String(list.length) })), toolList(list.map((x) => asstCustomRow(x.s, x.i)))];
+  }
+
+  // The person's own colours for the manual (set by hand in Menu settings, Colours; the chat cannot change them).
+  function asstColoursSaid() {
+    const c = menuPref('colors');
+    const parts = COLOUR_PARTS.filter((p) => c[p[0]]).map((p) => p[1].replace(/ \(.*\)$/, '').toLowerCase() + ' ' + c[p[0]]);
+    return (parts.length ? 'the person\'s own (' + parts.join(', ') + ')' : 'the theme\'s') + ', ' + (menuPref('colorsAll') ? 'also used' : 'not used') + ' in the chat, Video notes and the Hide and edit bar. The Colours part has a colour chooser and a code box for the background, text, accent and borders, a preview, a warning when text and background are too alike, and "Back to theme colours"';
   }
 
   /* ---- joining it all up ---- */

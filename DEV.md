@@ -209,6 +209,10 @@ rename a tool there: show a tool's name to the person with `toolName(def)`, neve
 both). The search bar matches names, blurbs, and the labels of keys, options (and their choices) and actions, so keep
 those labels meaningful. The gear opens the menu's own settings, saved as `settings.menu` in `kit:settings`; read one
 with `menuPref(id)`. The menu's shortcut can be changed: use `menuKeys()` / `menuShown()`, not fixed keys.
+Since 1.26.0 the tools may be shown as a list, grid or gallery (`menuPref('view')`, drawn by `toolList(rows)`; keep a
+tool's name and `blurb` short, as tiles show them), and the person may choose colours of their own
+(`menuPref('colors')`), which Kit's other windows take too. So colour your windows with `var(--bg)`, `--fg`, `--mute`,
+`--raise`, `--line` and `--acc`, not fixed colours.
 
 ## The `ctx` object
 

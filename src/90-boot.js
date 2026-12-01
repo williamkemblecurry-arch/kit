@@ -46,6 +46,7 @@
       settings = loadSettings();
       syncTools();
       renderMenu();
+      paintColours();
       syncGmMenu();
     });
   }

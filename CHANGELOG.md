@@ -3,6 +3,12 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.26.0 (2026-12-01)
+Menu settings has a "Tool view" choice: a list as before, a grid of small tiles, or a gallery of larger cards with
+each tool's description. It also has a Colours part where you can pick any colour for the background, text, accent
+and borders, with a preview and a warning when text would be hard to read; the chat, Video notes and the Hide and
+edit bar take the same colours unless you switch that off. Also fixed: the word "null" showing at the bottom of the menu.
+
 ## 1.25.0 (2026-12-01)
 The Kit menu has a search bar at the top, a Settings box in every tool (rename it, its shortcuts, options, site
 switch and a reset), and a gear button for the menu's own settings: light or dark, text size, width, colour,

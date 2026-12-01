@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.25.0
+// @version      1.26.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -243,7 +243,7 @@
       const v = typeof GM_info === 'object' && GM_info && GM_info.script ? GM_info.script.version : null;
       if (typeof v === 'string' && /^[0-9][0-9A-Za-z.+-]{0,30}$/.test(v)) return v;
     } catch (_) {}
-    return '1.25.0';
+    return '1.26.0';
   })();
   const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
   // The version of Kit that is installed (since 1.21.0): what Tampermonkey says, else the one build.js wrote in.
@@ -286,6 +286,7 @@
     writeJson(SETTINGS_KEY, settings);
     syncTools();
     renderMenu();
+    paintColours();
     syncGmMenu();
   }
   const toolSlot = (st, id) => (Object.prototype.hasOwnProperty.call(st.tools, id) && st.tools[id] ? st.tools[id] : (st.tools[id] = {}));
@@ -305,14 +306,36 @@
     place: [['last', 'Where it was last'], ['right', 'Top right'], ['left', 'Top left'], ['center', 'Top centre']],
     sections: [['closed', 'Closed'], ['open', 'Open']],
     sort: [['custom', 'Your order'], ['az', 'A to Z']],
+    view: [['list', 'List'], ['grid', 'Grid'], ['gallery', 'Gallery']],
   };
-  const MENU_DEFAULTS = { theme: 'dark', size: 'm', width: 'm', accent: 'teal', density: 'normal', place: 'last', sections: 'closed', sort: 'custom' };
+  const MENU_DEFAULTS = { theme: 'dark', size: 'm', width: 'm', accent: 'teal', density: 'normal', place: 'last', sections: 'closed', sort: 'custom', view: 'list' };
+  // Colours of your own (since 1.26.0): settings.menu.colors = { bg, fg, acc, line }, each "#rrggbb". A part left out
+  // keeps the theme's colour. settings.menu.colorsAll false keeps them to the menu (else the chat, Video notes and the
+  // Hide and edit bar take them too).
+  const COLOUR_PARTS = [['bg', 'Background'], ['fg', 'Text'], ['acc', 'Accent (buttons and switches)'], ['line', 'Borders and dividers']];
+  // "#abc", "abc", "#AABBCC" or "aabbcc" -> "#aabbcc"; anything else -> null.
+  function hexColour(v) {
+    const s = String(v === undefined || v === null ? '' : v).trim().toLowerCase().replace(/^#/, '');
+    if (/^[0-9a-f]{3}$/.test(s)) return '#' + s.split('').map((c) => c + c).join('');
+    return /^[0-9a-f]{6}$/.test(s) ? '#' + s : null;
+  }
+  function cleanColours(v) {
+    const out = {};
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+    for (const p of COLOUR_PARTS) {
+      const c = Object.prototype.hasOwnProperty.call(v, p[0]) && typeof v[p[0]] === 'string' ? hexColour(v[p[0]]) : null;
+      if (c) out[p[0]] = c;
+    }
+    return out;
+  }
   // A shortcut Kit can use for its menu: a real key with Alt, Ctrl or Cmd (a single key would be text on every site).
   const okMenuCombo = (c) => !!c && typeof c === 'object' && typeof c.code === 'string' && /^[A-Za-z0-9]{1,24}$/.test(c.code) && !/^(Shift|Control|Alt|Meta)/.test(c.code) && !!(c.alt || c.ctrl || c.meta);
   function menuPref(id) {
     const m = settings.menu && typeof settings.menu === 'object' ? settings.menu : {};
     const v = Object.prototype.hasOwnProperty.call(m, id) ? m[id] : undefined;
     if (id === 'outside') return v === true;
+    if (id === 'colors') return cleanColours(v);
+    if (id === 'colorsAll') return v !== false;
     if (id === 'order') return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
     if (id === 'keys') return Array.isArray(v) && v.length === 1 && okMenuCombo(v[0]) ? [{ code: v[0].code, alt: !!v[0].alt, shift: !!v[0].shift, ctrl: !!v[0].ctrl, meta: !!v[0].meta }] : null;
     return (MENU_CHOICES[id] || []).some((c) => c[0] === v) ? v : MENU_DEFAULTS[id];
@@ -755,7 +778,7 @@
      the menu, the small messages, and each tool's floating pieces. Built with createElement only.
      The page's own scripts cannot look inside it, and it acts on real clicks and key presses only.
      ══════════════════════════════════════════════════════════════════════ */
-  const ui = { host: null, shadow: null, root: null, toasts: null, layers: new Map(), css: null, extra: new Map(), menuOpen: false, open: new Set(), capture: null, pass: null, lifts: new Map(), drawing: false };
+  const ui = { host: null, shadow: null, root: null, toasts: null, layers: new Map(), css: null, extra: new Map(), menuOpen: false, open: new Set(), capture: null, pass: null, lifts: new Map(), drawing: false, colourDraft: null, colourWarn: null };
 
   const I = {
     x: 'M6 6l12 12M18 6L6 18',
@@ -903,6 +926,29 @@
     '.kgroup{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11.5px;font-weight:700;color:var(--mute)}',
     '.clash{font-size:11.5px;color:var(--warn);line-height:1.4}',
     '.clash.big{padding:7px 9px;border-radius:9px;background:rgba(255,180,84,.12);font-size:12px}',
+    /* the tool views (since 1.26.0): grid tiles and gallery cards; an open tool takes the whole width */
+    '.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}',
+    '.tgrid[data-view=gallery]{grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px}',
+    '.tgrid>.tool.open{grid-column:1/-1}',
+    '.tgrid>.tool:not(.open):hover{border-color:var(--line)}',
+    '.tgrid>.tool:not(.open) .thead{flex-direction:column;align-items:flex-start;gap:8px;height:100%;padding:10px}',
+    '.tgrid>.tool:not(.open) .tmain{order:-1;flex:1;width:100%;justify-content:flex-start}',
+    '.tgrid>.tool:not(.open) .chev{display:none}',
+    '.tgrid>.tool:not(.open) .tname{line-height:1.3;overflow-wrap:anywhere}',
+    '.tgrid>.tool:not(.open) .tname .tag{display:table;margin:4px 0 0!important}',
+    '.tgrid[data-view=grid]>.tool:not(.open) .tblurb{display:none}',
+    '.tgrid[data-view=gallery]>.tool:not(.open) .thead{padding:13px 13px 12px;gap:10px;min-height:120px}',
+    '.tgrid[data-view=gallery]>.tool:not(.open) .tname{font-size:14px}',
+    '.tgrid[data-view=gallery]>.tool:not(.open) .tblurb{white-space:normal;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}',
+    /* colours of your own (since 1.26.0) */
+    '.cpick{flex:none;width:34px;height:26px;padding:0;border:1px solid var(--line);border-radius:7px;background:none;cursor:pointer}',
+    '.cpick::-webkit-color-swatch-wrapper{padding:2px}',
+    '.cpick::-webkit-color-swatch{border:none;border-radius:5px}',
+    '.cline .ccode{flex:none;width:86px}',
+    '.cline .ib:disabled{opacity:.3;cursor:default}',
+    '.cprev{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}',
+    '.cprev-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}',
+    '.cprev .b{pointer-events:none}',
     /* compact and roomy spacing */
     '.menu.dense .mb{gap:3px;padding:6px}',
     '.menu.dense .thead{padding:5px 6px 5px 8px}',
@@ -1082,6 +1128,7 @@
     if (ui.lifts.size) ui.root.style.setProperty('--lift', Math.max(0, ...ui.lifts.values()) + 'px');
     ui.shadow.append(ui.root);
     setSheets();
+    paintColours();
     // Real input only. A click, key press or bit of typing that a script made up is stopped here, on its way in,
     // before any button or box of Kit's hears it. The one exception is the single click Kit itself makes to save
     // a file (see saveFile in CORE 6): that very event, and no other, is let through.
@@ -1470,6 +1517,10 @@
     ui.query = '';
     ui.menuFind.box.value = '';
     ui.page = 'tools';
+    if (ui.colourDraft) {
+      ui.colourDraft = null; // a colour tried but not kept
+      paintColours();
+    }
     if (menuEscOff) menuEscOff();
     menuEscOff = null;
     tellMenu(false);
@@ -1486,6 +1537,10 @@
   // The tools' list, or the menu's own settings.
   function menuPage(page) {
     ui.page = page;
+    if (ui.colourDraft) {
+      ui.colourDraft = null;
+      paintColours();
+    }
     ui.capture = null;
     ui.menuBody.scrollTop = 0;
     renderMenu();
@@ -1515,10 +1570,13 @@
   function menuLook() {
     const m = ui.menu;
     if (!m) return;
-    const light = menuLight();
+    const cv = colourVars();
+    const light = cv ? cv.light : menuLight();
     const density = menuPref('density');
     const acc = MENU_ACCENT[menuPref('accent')];
     m.classList.toggle('lt', light);
+    m.classList.toggle('v-grid', menuPref('view') === 'grid');
+    m.classList.toggle('v-gallery', menuPref('view') === 'gallery');
     m.classList.toggle('dense', density === 'compact');
     m.classList.toggle('roomy', density === 'roomy');
     m.classList.toggle('at-left', menuPref('place') === 'left');
@@ -1527,6 +1585,7 @@
     m.style.setProperty('--mw', MENU_WIDTH[menuPref('width')] + 'px');
     m.style.setProperty('--acc', light ? acc[2] : acc[0]);
     m.style.setProperty('--acc-ink', light ? acc[3] : acc[1]);
+    setColourVars(m, cv && cv.vars);
     if (ui.menuKbd) {
       ui.menuKbd.textContent = comboLabel(menuShown()[0]);
       ui.menuKbd.title = 'Opens and closes this menu  (' + combosLabel(menuShown()) + ')';
@@ -1537,6 +1596,73 @@
     }
     if (ui.menuFind) ui.menuFind.bar.hidden = ui.page === 'settings';
   }
+  /* ---- colours of your own (since 1.26.0) ----
+     From up to four colours (background, text, accent, borders) Kit works out the rest: the faint text, the raised
+     backgrounds and the ink on accent buttons. A colour being tried (moved in the colour chooser, or typed but not yet
+     kept) is ui.colourDraft: shown at once, saved only when the chooser closes or the box is left. */
+  const THEME_BASE = { dark: { bg: '#14171a', fg: '#f3f5f6' }, light: { bg: '#fafbfc', fg: '#1c2226' } };
+  const COLOUR_VARS = ['--bg', '--fg', '--mute', '--raise', '--raise2', '--line', '--acc', '--acc-ink'];
+  const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const rgbaOf = (hex, a) => 'rgba(' + rgbOf(hex).join(',') + ',' + a + ')';
+  const mixHex = (a, b, t) => '#' + rgbOf(a).map((v, i) => ('0' + Math.round(v + (rgbOf(b)[i] - v) * t).toString(16)).slice(-2)).join('');
+  function lumOf(hex) {
+    const c = rgbOf(hex).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : Math.pow((v / 255 + 0.055) / 1.055, 2.4)));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  // How far apart two colours are to the eye: 1 (the same) to 21 (black on white). 4.5 reads comfortably.
+  function contrastOf(a, b) {
+    const x = lumOf(a);
+    const y = lumOf(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  }
+  const inkOn = (hex) => (contrastOf(hex, '#000000') >= contrastOf(hex, '#ffffff') ? '#000000' : '#ffffff');
+  function shownColours() {
+    const c = Object.assign({}, menuPref('colors'), ui.colourDraft || {});
+    for (const k of Object.keys(c)) if (!c[k]) delete c[k]; // a box emptied while typing: the theme's colour
+    return c;
+  }
+  // The colours each part has right now: your own, else the theme's.
+  function liveColours() {
+    const c = shownColours();
+    const light = c.bg ? lumOf(c.bg) > 0.4 : menuLight();
+    const base = THEME_BASE[light ? 'light' : 'dark'];
+    const acc = MENU_ACCENT[menuPref('accent')];
+    const bg = c.bg || base.bg;
+    const fg = c.fg || base.fg;
+    return { light, bg, fg, acc: c.acc || (light ? acc[2] : acc[0]), line: c.line || mixHex(bg, fg, 0.15) };
+  }
+  // The style values for your colours, or null when you have none (the theme as it comes).
+  function colourVars() {
+    const c = shownColours();
+    if (!Object.keys(c).length) return null;
+    const now = liveColours();
+    const vars = { '--acc': now.acc, '--acc-ink': inkOn(now.acc) };
+    if (c.bg || c.fg) {
+      vars['--bg'] = rgbaOf(now.bg, 0.97);
+      vars['--fg'] = now.fg;
+      vars['--mute'] = mixHex(now.fg, now.bg, 0.36);
+      vars['--raise'] = rgbaOf(now.fg, 0.07);
+      vars['--raise2'] = rgbaOf(now.fg, 0.14);
+      vars['--line'] = rgbaOf(now.fg, 0.13);
+    }
+    if (c.line) vars['--line'] = c.line;
+    return { light: now.light, vars };
+  }
+  function setColourVars(el, vars) {
+    for (const v of COLOUR_VARS) if (v !== '--acc' && v !== '--acc-ink') el.style.removeProperty(v);
+    if (!vars) return;
+    for (const v of COLOUR_VARS) if (vars[v]) el.style.setProperty(v, vars[v]);
+  }
+  // Kit's other windows (everything in its interface but the menu) take your colours too, unless switched off.
+  function paintColours() {
+    if (ui.menu && ui.menuOpen) menuLook();
+    if (!ui.root) return;
+    const cv = menuPref('colorsAll') ? colourVars() : null;
+    for (const v of COLOUR_VARS) ui.root.style.removeProperty(v);
+    ui.root.style.colorScheme = cv ? (cv.light ? 'light' : 'dark') : '';
+    if (cv) for (const v of COLOUR_VARS) if (cv.vars[v]) ui.root.style.setProperty(v, cv.vars[v]);
+  }
+
   // Where the menu opens. "Where it was last" keeps the place it was dragged to; the others put it at that spot
   // each time it opens (keeping a size the person gave it).
   function menuPlace() {
@@ -1607,7 +1733,7 @@
     return list.sort((a, b) => pos(a) - pos(b));
   }
   // Words the menu's own settings can be found by.
-  const MENU_SETTINGS_WORDS = 'menu settings look theme dark light colour color accent text size width spacing compact roomy behaviour behavior opens left right centre center click outside sections order a to z drag shortcuts shortcut clash reset';
+  const MENU_SETTINGS_WORDS = 'menu settings look theme dark light colour color colours colors accent text size width spacing compact roomy view list grid gallery tiles cards background border borders dividers contrast behaviour behavior opens left right centre center click outside sections order a to z drag shortcuts shortcut clash reset';
   // Enter in the search box: open the first tool that matches (or the menu's settings).
   function menuOpenFirst() {
     if (!menuWords().length) return;
@@ -1865,8 +1991,10 @@
         prefLine('Text size', segCtl('size')),
         prefLine('Menu width', width),
         prefLine('Accent colour', swatches),
-        prefLine('Spacing', segCtl('density'))
+        prefLine('Spacing', segCtl('density')),
+        prefLine('Tool view', segCtl('view', 'How the tools are shown: a list, small tiles, or larger cards with their descriptions'))
       ),
+      colourCard(),
       h(
         'section',
         { class: 'pcard', 'data-part': 'behaviour' },
@@ -1881,9 +2009,108 @@
       h(
         'div',
         { class: 'tset-foot' },
-        h('button', { class: 'b bad', type: 'button', 'data-menu-reset': '', title: 'Look, behaviour, order and the menu\'s shortcut back as Kit comes. Each tool keeps its own settings (each has its own reset).', onclick: resetMenuSettings }, 'Reset all menu settings')
+        h('button', { class: 'b bad', type: 'button', 'data-menu-reset': '', title: 'Look, colours, behaviour, order and the menu\'s shortcut back as Kit comes. Each tool keeps its own settings (each has its own reset).', onclick: resetMenuSettings }, 'Reset all menu settings')
       ),
     ];
+  }
+  // Colours of your own: a colour chooser and a box for a colour code for each part, a sample, a warning when text
+  // would be hard to read, the switch for Kit's other windows, and the way back to the theme's colours.
+  function colourCard() {
+    const saved = menuPref('colors');
+    const now = liveColours();
+    ui.colourWarn = h('div', { class: 'clash big', 'data-colour-warn': '', hidden: true });
+    const rows = COLOUR_PARTS.map((p) => {
+      const id = p[0];
+      const name = p[1].replace(/ \(.*\)$/, '').toLowerCase();
+      const pick = h('input', { class: 'cpick', type: 'color', value: now[id], title: 'Choose the ' + name + ' colour', 'aria-label': p[1] + ' colour', 'data-colour-pick': id, oninput: () => {
+          code.value = pick.value;
+          code.classList.remove('bad');
+          tryColour(id, pick.value);
+        }, onchange: () => keepColour(id, pick.value) });
+      const code = h('input', { class: 'in mono ccode', type: 'text', value: saved[id] || '', placeholder: now[id], maxLength: 7, spellcheck: false, autocomplete: 'off', title: 'A colour code such as #1e90ff. Leave it empty for the theme\'s colour.', 'aria-label': p[1] + ' colour code', 'data-keep': 'colour:' + id, 'data-colour-code': id, onchange: () => leave() });
+      code._input = () => {
+        const c = hexColour(code.value);
+        const empty = !code.value.trim();
+        code.classList.toggle('bad', !empty && !c);
+        if (c) pick.value = c;
+        if (c || empty) tryColour(id, c);
+      };
+      const commit = () => {
+        const v = code.value.trim();
+        const c = hexColour(v);
+        if (v && !c) {
+          code.classList.add('bad');
+          return toast('“' + v.slice(0, 20) + '” is not a colour code. Use # and six letters or numbers, such as #1e90ff.');
+        }
+        code._done = true;
+        keepColour(id, c);
+      };
+      const leave = () => {
+        if (!ui.drawing && code.isConnected) commit();
+      };
+      code._enter = commit;
+      code._esc = () => {
+        code.value = saved[id] || '';
+        code.classList.remove('bad');
+        tryColour(id, saved[id] || null);
+        code.blur();
+      };
+      return h('div', { class: 'line cline' }, h('span', { class: 'grow', text: p[1] }), pick, code, h('button', { class: 'ib', type: 'button', title: 'Back to the theme\'s ' + name + ' colour', 'data-colour-clear': id, disabled: !saved[id], onclick: () => keepColour(id, null) }, icon(I.x, 13)));
+    });
+    const sample = h(
+      'div',
+      { class: 'cprev', 'data-colour-preview': '', 'aria-hidden': 'true' },
+      h('div', { class: 'cprev-t' }, h('span', { class: 'tname', text: 'Preview' }), h('span', { class: 'tblurb', text: 'Faint text, as under each tool\'s name' })),
+      h('span', { class: 'b acc', text: 'Button' }),
+      h('span', { class: 'sw', 'aria-checked': 'true' }, h('span', { class: 'track' }, h('span', { class: 'knob' })))
+    );
+    colourWarnShow();
+    return h(
+      'section',
+      { class: 'pcard', 'data-part': 'colours' },
+      h('div', { class: 'tset-h', text: 'Colours' }),
+      h('div', { class: 'note', text: 'Pick any colour, or type its code. Empty boxes keep the theme\'s colours.' }),
+      ...rows,
+      sample,
+      ui.colourWarn,
+      h('div', { class: 'line' }, h('span', { class: 'grow', text: 'Use them in the chat, Video notes and the Hide and edit bar too' }), h('span', { 'data-pref': 'colorsAll' }, switchEl(menuPref('colorsAll'), 'Give Kit\'s other windows the same colours', (v) => setMenuPref('colorsAll', v ? undefined : false)))),
+      h('div', { class: 'tset-foot' }, h('button', { class: 'b', type: 'button', 'data-colour-reset': '', disabled: !Object.keys(saved).length, title: 'Forget your colours and use the theme\'s again', onclick: resetColours }, 'Back to theme colours'))
+    );
+  }
+  // A colour being tried: shown at once in the menu (and the other windows), not saved yet.
+  function tryColour(id, c) {
+    const d = Object.assign({}, ui.colourDraft || {});
+    d[id] = c || '';
+    ui.colourDraft = d;
+    paintColours();
+    colourWarnShow();
+  }
+  function keepColour(id, c) {
+    ui.colourDraft = null;
+    const next = Object.assign({}, menuPref('colors'));
+    if (c) next[id] = c;
+    else delete next[id];
+    setMenuPref('colors', Object.keys(next).length ? next : undefined);
+  }
+  function resetColours() {
+    const before = menuPref('colors');
+    ui.colourDraft = null;
+    setMenuPref('colors', undefined);
+    toast('The menu has the theme\'s colours again.', [{ label: 'Undo', run: () => setMenuPref('colors', before) }]);
+  }
+  // Warns when the text would be hard to read on the background (or the accent hard to see on it).
+  function colourWarnShow() {
+    const el = ui.colourWarn;
+    if (!el) return;
+    const own = Object.keys(shownColours()).length > 0;
+    const now = liveColours();
+    const text = contrastOf(now.fg, now.bg);
+    const acc = contrastOf(now.acc, now.bg);
+    const say = [];
+    if (own && text < 4.5) say.push('The text and the background are too alike to read easily (' + (Math.floor(text * 10) / 10) + ' to 1; 4.5 or more reads well). Pick a lighter or darker colour for one of them.');
+    if (own && acc < 1.6) say.push('The accent is hard to see on this background, so switches and buttons may not stand out.');
+    el.textContent = say.join(' ');
+    el.hidden = !say.length;
   }
   function resetMenuSettings() {
     const before = copyJson(settings.menu || {});
@@ -1893,6 +2120,7 @@
       });
       menuPlace();
     };
+    ui.colourDraft = null;
     put({});
     toast('Menu settings are back as Kit comes.', [{ label: 'Undo', run: () => put(before) }]);
   }
@@ -2138,7 +2366,8 @@
     const found = orderedTools().filter((d) => menuMatch(d));
     const bottom = menuPieces(menuExtras.bottom); // your own tools (filtered by the search as well)
     const settingsHit = searching && hasWords(MENU_SETTINGS_WORDS, menuWords());
-    ui.menuBody.replaceChildren(
+    // (Empty places are left out: given to replaceChildren as they are, they would show as the word "null".)
+    const parts = [
       // While searching, only the tools that match are shown (and the menu's settings, if they match).
       searching
         ? null
@@ -2153,12 +2382,20 @@
             h('span', { text: paused ? 'Kit is paused on this site' : 'Kit is on for this site' })
           ),
       ...(searching ? [] : menuPieces(menuExtras.top)),
-      ...found.map(toolRow),
+      ...[toolList(found.map(toolRow))].flat(),
       ...bottom,
       settingsHit ? h('button', { class: 'b mfind-set', type: 'button', 'data-open-settings': '', onclick: () => menuPage('settings') }, icon(I.gear, 14), 'Menu settings: look, behaviour and shortcuts') : null,
       searching && !found.length && !bottom.length && !settingsHit ? h('div', { class: 'note mnone', text: 'Nothing matches “' + ui.query.trim() + '”. Try another word, or clear the search.' }) : null,
-      h('div', { class: 'kitver', text: 'Kit version ' + KIT_VERSION })
-    );
+      h('div', { class: 'kitver', text: 'Kit version ' + KIT_VERSION }),
+    ];
+    ui.menuBody.replaceChildren(...parts.filter((x) => x !== null && x !== undefined && x !== false));
+  }
+
+  // The tools' rows as the person chose to see them (since 1.26.0): a list, or tiles in a grid (small: name and
+  // switch; gallery: larger, with the description too). A tool whose part is open takes the grid's whole width.
+  function toolList(rows) {
+    const view = menuPref('view');
+    return view === 'list' ? rows : h('div', { class: 'tgrid', 'data-view': view }, rows);
   }
 
   /* ---- every command Kit can carry out right now (since 1.20.0, for the command palette) ----
@@ -3788,7 +4025,7 @@
   // The menu's own settings, in words, for the manual.
   function asstMenuWords() {
     const say = (id) => (MENU_CHOICES[id].find((c) => c[0] === menuPref(id)) || [0, ''])[1].toLowerCase();
-    return 'Menu: a search bar at the top filters the tools (Enter opens the first match). Each tool\'s part of the menu has a Settings box: its name (the person can rename a tool; "Original name" undoes it), shortcuts, options, its switch for this site and "Reset to defaults". The gear in the menu\'s title bar opens Menu settings, changed by hand there: theme ' + say('theme') + ', text size ' + say('size') + ', width ' + say('width') + ', accent ' + say('accent') + ', spacing ' + say('density') + ', opens ' + say('place') + ', closes on a click outside: ' + (menuPref('outside') ? 'yes' : 'no') + ', tool sections start ' + say('sections') + ', tool order ' + say('sort') + '. It also lists every shortcut, warns when two clash, lets the person change the menu\'s own shortcut, and has "Reset all menu settings".';
+    return 'Menu: a search bar at the top filters the tools (Enter opens the first match). Each tool\'s part of the menu has a Settings box: its name (the person can rename a tool; "Original name" undoes it), shortcuts, options, its switch for this site and "Reset to defaults". The gear in the menu\'s title bar opens Menu settings, changed by hand there: theme ' + say('theme') + ', text size ' + say('size') + ', width ' + say('width') + ', accent ' + say('accent') + ', spacing ' + say('density') + ', opens ' + say('place') + ', closes on a click outside: ' + (menuPref('outside') ? 'yes' : 'no') + ', tool sections start ' + say('sections') + ', tool order ' + say('sort') + ', tool view ' + say('view') + ' (list; grid: small tiles with a name and a switch; gallery: larger cards with the description; clicking a tile opens its part), colours: ' + asstColoursSaid() + '. It also lists every shortcut, warns when two clash, lets the person change the menu\'s own shortcut, and has "Reset all menu settings".';
   }
 
   // level 0 is the full manual. Higher levels leave things out, for when it has to fit into a link:
@@ -6065,7 +6302,14 @@
   function asstYourTools() {
     const list = asstShownTools();
     if (!list.length) return null;
-    return [h('div', { class: 'asst-sh' }, 'Your tools', h('span', { class: 'tag', text: String(list.length) })), list.map((x) => asstCustomRow(x.s, x.i))];
+    return [h('div', { class: 'asst-sh' }, 'Your tools', h('span', { class: 'tag', text: String(list.length) })), toolList(list.map((x) => asstCustomRow(x.s, x.i)))];
+  }
+
+  // The person's own colours for the manual (set by hand in Menu settings, Colours; the chat cannot change them).
+  function asstColoursSaid() {
+    const c = menuPref('colors');
+    const parts = COLOUR_PARTS.filter((p) => c[p[0]]).map((p) => p[1].replace(/ \(.*\)$/, '').toLowerCase() + ' ' + c[p[0]]);
+    return (parts.length ? 'the person\'s own (' + parts.join(', ') + ')' : 'the theme\'s') + ', ' + (menuPref('colorsAll') ? 'also used' : 'not used') + ' in the chat, Video notes and the Hide and edit bar. The Colours part has a colour chooser and a code box for the background, text, accent and borders, a preview, a warning when text and background are too alike, and "Back to theme colours"';
   }
 
   /* ---- joining it all up ---- */
@@ -15667,6 +15911,7 @@
       settings = loadSettings();
       syncTools();
       renderMenu();
+      paintColours();
       syncGmMenu();
     });
   }
