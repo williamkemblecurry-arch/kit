@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.23.0
+// @version      1.24.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -243,7 +243,7 @@
       const v = typeof GM_info === 'object' && GM_info && GM_info.script ? GM_info.script.version : null;
       if (typeof v === 'string' && /^[0-9][0-9A-Za-z.+-]{0,30}$/.test(v)) return v;
     } catch (_) {}
-    return '1.23.0';
+    return '1.24.0';
   })();
   const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
   // The version of Kit that is installed (since 1.21.0): what Tampermonkey says, else the one build.js wrote in.
@@ -10395,12 +10395,21 @@
           return d && updNewer(d.latest, kitVersion()) ? d.latest : null;
         };
         const update = () => ctx.openTab(updAddress()); // Tampermonkey shows its own install page for a .user.js address
+        // "What's new": the repository's CHANGELOG.md, worked out from a raw.githubusercontent.com update address.
+        const changelog = () => {
+          const m = /^https:\/\/raw\.githubusercontent\.com\/([\w.-]+)\/([\w.-]+)\/([\w.-]+)\//.exec(updAddress());
+          return m ? 'https://github.com/' + m[1] + '/' + m[2] + '/blob/' + m[3] + '/CHANGELOG.md' : null;
+        };
+        const whatsNew = () => {
+          const u = changelog();
+          if (u) ctx.openTab(u);
+        };
 
         // The line at the top of the menu, while a newer version is waiting.
         const menuLine = () => {
           const v = latest();
           if (!v) return null;
-          return h('div', { class: 'line updates-line', 'data-updates': 'ready' }, h('span', { class: 'grow', text: 'Kit ' + v + ' is ready' }), h('button', { class: 'b acc', type: 'button', text: 'Update', onclick: update }));
+          return h('div', { class: 'line updates-line', 'data-updates': 'ready' }, h('span', { class: 'grow', text: 'Kit ' + v + ' is ready' }), changelog() ? h('button', { class: 'b', type: 'button', text: "What's new", onclick: whatsNew }) : null, h('button', { class: 'b acc', type: 'button', text: 'Update', onclick: update }));
         };
         menuExtras.top.unshift(menuLine);
         ctx.cleanup(() => {
@@ -10422,6 +10431,7 @@
           if (shown) shown.close();
           shown = ctx.toast('Kit ' + v + ' is ready (you have ' + kitVersion() + ')', [
             { label: 'Update', run: update },
+            ...(changelog() ? [{ label: "What's new", run: whatsNew }] : []),
             {
               label: 'Later',
               run: () =>

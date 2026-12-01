@@ -1,0 +1,38 @@
+# Runs on GitHub after every upload. It does not block anything; it shows a red X on the commit (and emails the
+# repository owner, if GitHub notifications are on) when the published script is broken or out of step with its source.
+name: Check Kit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build, and compare with the published kit.user.js
+        run: |
+          node build.js
+          cmp dist/kit.user.js kit.user.js || { echo "kit.user.js is not the result of building src/. Run node build.js and copy dist/kit.user.js over it."; exit 1; }
+      - name: Safety rules in the published script
+        run: |
+          if grep -nE 'innerHTML|insertAdjacentHTML|new Function|eval\(' kit.user.js; then echo "Banned code in kit.user.js"; exit 1; fi
+          if grep -nE '__gm|playwright|harness' kit.user.js; then echo "Test code in kit.user.js"; exit 1; fi
+          grep -qE '^// @version +[0-9]+\.[0-9]+\.[0-9]+$' kit.user.js
+          grep -q '^// @updateURL ' kit.user.js
+      - name: Install the test browser
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Quick tests
+        run: |
+          for s in clean-links security assistant palette updates; do
+            echo "== $s"; node test/$s.test.js || exit 1
+          done

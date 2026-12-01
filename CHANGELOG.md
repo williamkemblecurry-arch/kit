@@ -1,0 +1,84 @@
+# What changed in Kit
+
+Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
+Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
+
+## 1.24.0 (2026-12-01)
+The update message and the menu's "Kit X is ready" line have a "What's new" button that opens this page. This page
+now exists, and a check runs on GitHub after every upload.
+
+## 1.23.0 (2026-12-01)
+Update notice: Kit looks for a newer version about every 15 minutes and offers a one-click Update.
+
+## 1.22.0 (2026-12-01)
+Copy and paste work in the Claude chat on every site, each reply has a Copy button, and the version is read from
+Tampermonkey.
+
+## 1.21.0 (2026-12-01)
+Kit's version is shown at the bottom of the menu, and the Claude chat knows it.
+
+## 1.20.0 (2026-12-01)
+Command palette (Control+Shift+P): type to run any Kit tool or action.
+
+## 1.19.0 (2026-12-01)
+Chinese reading helper (Control+Shift+J): pinyin, meanings and a vocabulary list for selected Chinese.
+
+## 1.18.0 (2026-12-01)
+Due soon (Control+Shift+D): what is due across your Canvas courses.
+
+## 1.17.0 (2026-11-30)
+Stay put (Control+Shift+S): claude.ai and chosen sites only scroll when you scroll.
+
+## 1.16.0 (2026-11-30)
+Copy unlocker (Control+Shift+U): undo copy, paste and right-click blocks on chosen sites.
+
+## 1.15.0 (2026-11-30)
+Resume reading: long pages open where you stopped.
+
+## 1.14.0 (2026-11-30)
+Site timer: time per site and optional daily limits.
+
+## 1.13.0 (2026-11-30)
+Form saver: drafts of what you type come back after a reload; never passwords or card numbers.
+
+## 1.12.0 (2026-11-30)
+Highlighter (Control+Shift+Y): highlights and notes that stay on the page.
+
+## 1.11.0 (2026-11-30)
+Grab all files (Control+Shift+G): list and save a page's documents, with a Canvas course mode.
+
+## 1.10.0 (2026-11-30)
+Page watcher (Control+Shift+W): alerts when part of a page changes.
+
+## 1.9.0 (2026-11-30)
+Send to Claude (Control+Shift+Q): open the Claude app with your selection filled in.
+
+## 1.8.0 (2026-11-30)
+Citation maker (Control+Shift+R): MLA 9, APA 7 and Chicago.
+
+## 1.7.0 (2026-11-30)
+Copy with source (Control+Shift+C).
+
+## 1.6.0 (2026-11-30)
+Claude's replies stream in with no practical length limit, with a Stop button.
+
+## 1.5.0 (2026-11-30)
+Tools the chat makes can have settings, shortcuts, buttons and a live view; "Send to Claude Code" for changes to Kit.
+
+## 1.4.0 (2026-11-30)
+Chats with Kit's Claude are saved.
+
+## 1.3.0 (2026-11-30)
+Kit's windows can be moved, resized and put back.
+
+## 1.2.0 (2026-11-30)
+Video keys and Video notes.
+
+## 1.1.0 (2026-11-30)
+Hide and edit (the old Vanish script) moved into Kit; shortcuts work from embedded boxes; Control+Shift on a Mac.
+
+## 1.0.1 (2026-11-30)
+Security pass: Kit runs apart from the page, accepts real clicks only, and protects the API key.
+
+## 1.0.0 (2026-11-30)
+The Kit menu, the Claude chat and Clean links.
