@@ -12,8 +12,9 @@ not a programmer. He installs Kit from `kit.user.js` in this repository, and Tam
 
 ## Making a change
 1. Read `DEV.md`, then only the parts of the source you need (grep and line ranges; some files are large).
-2. Follow DEV.md's "Build budget": about 5 to 8 new checks for a change, run only your test file while working, every
-   existing suite once at the end, one after the other, one screenshot. Keep it quick and cheap; the owner asked.
+2. Follow DEV.md's "Build budget" (lightened at the owner's request, 1.26.0): about 3 to 5 new checks for a change,
+   run only your test file while working, and before releasing only the suites for the parts you touched (not every
+   suite). A screenshot only when the change is something you see. Keep it quick and cheap; the owner asked.
 3. Keep Kit's safety rules (DEV.md rule 10 and the security notes): it runs apart from the page, its interface is a
    closed shadow root, it acts on real input only, the API key never reaches the page, a request body other than the
    Authorization header, or any saved value but its own, and nothing Claude writes runs or is saved without a click.

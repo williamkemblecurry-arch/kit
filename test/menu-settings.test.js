@@ -184,7 +184,7 @@ async function apart() {
   await menu();
   await t.ui('[data-menu-settings]').click();
   await t.wait(60);
-  const clashes = await t.ui('.clash.big').count();
+  const clashes = await t.ui('[data-part="shortcuts"] .clash.big').count();
   const lines = await t.ui('[data-part="shortcuts"] .line .grow').allTextContents();
   await t.ui('[data-menu-key]').click();
   await page.keyboard.press('Alt+Shift+KeyE');

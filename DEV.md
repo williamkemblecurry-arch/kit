@@ -299,22 +299,25 @@ An `<input>`/`<textarea>` inside Kit's interface can have `el._enter = fn` and `
 (since 1.20.0) `el._key = fn` for any other key without Alt, Ctrl or Cmd (the arrows, say): return `true` when the
 box used the key, and the browser then does not act on it. The site hears none of these keys either way.
 
-## Build budget (the user's standing instruction: keep builds cheap and quick)
-- New checks per tool: about 5 to 8, covering the main job, its shortcut, and that switching it off leaves nothing behind.
-  A short safety check is added only where a tool touches the API key, saved tools, or what a website could do to Kit.
+## Build budget (the user's standing instruction: keep builds cheap and quick; lightened in 1.26.0)
+- New checks per change: about 3 to 5, on the main job and that switching it off leaves nothing behind. A short safety
+  check only where a change touches the API key, saved tools, or what a website could do to Kit.
 - Reuse existing fixture pages and harness helpers. Write a new test page or helper only when none fits.
-- While working, run only your own test file. Run every existing suite once, at the very end, one after the other.
+- While working, run only your own test file. Before releasing, run it again plus only the existing suites for the
+  parts you touched (a menu change: `menu-settings`; the chat: `assistant`; a core safety rule: `security`), one
+  after the other. Not every suite: the "Check Kit" workflow quick-tests each upload.
+- An old check that fails only because it expected the old look, position or count: fix it in the smallest way.
 - No browser experiments unless a failure cannot be understood from its error. No mutation runs. No separate-world runs.
 - Read only what you need: grep and line ranges, not whole files.
-- One screenshot, looked at once. Short progress notes and a short final report.
+- A screenshot only when the change is something you see, looked at once. Short progress notes and a short report.
 
 ## Tests
 
-**The standard since 1.3.0 (the user wants faster releases).** One new test file per tool with about 10 to 15 checks
-on the main paths (fewer when the user says so: Kit 1.3.0's `windows.test.js` has 6). No mutation runs and no
-exhaustive edge cases. While working, run only your own file; run every existing suite once at the end, one after
-the other (never in parallel). If an old check fails only because it expected an old fixed position or size, update
-it in the smallest way and say so in your report. One screenshot, looked at once. A short safety check only where a
+**The standard since 1.26.0 (the user wants faster releases).** The "Build budget" above wins over anything below.
+One new test file per tool, or new checks in the file that fits, with about 3 to 5 checks on the main paths. No
+mutation runs and no exhaustive edge cases. While working, run only your own file; before releasing, the suites for
+the parts you touched, one after the other (never in parallel). If an old check fails only because it expected an
+old fixed position, size or count, update it in the smallest way and say so in your report. A short safety check only where a
 tool touches the API key, saved tools, or what a website could do to Kit (for example made-up input). What follows
 describes the suites and the harness; the long lists below are now a menu to pick from, not a requirement.
 
