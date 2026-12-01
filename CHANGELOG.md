@@ -3,6 +3,11 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.25.0 (2026-12-01)
+The Kit menu has a search bar at the top, a Settings box in every tool (rename it, its shortcuts, options, site
+switch and a reset), and a gear button for the menu's own settings: light or dark, text size, width, colour,
+spacing, where it opens, closing on a click outside, tool order, the menu's shortcut and a list of every shortcut.
+
 ## 1.24.0 (2026-12-01)
 The update message and the menu's "Kit X is ready" line have a "What's new" button that opens this page. This page
 now exists, and a check runs on GitHub after every upload.

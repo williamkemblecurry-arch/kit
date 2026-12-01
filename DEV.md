@@ -201,6 +201,15 @@ The command palette (`src/tools/palette.js`) is built on two core functions. Cal
 | `kitCommands(skipToolId)` | (`src/10-core.js`) every command Kit can carry out right now, read fresh from the registry: `[{ id, label, hint, run }]`. It holds Kit's own commands (open the menu, put the windows back, open the Claude chat), every action and shortcut of each tool running in this window (the person's own tools too; a menu key or a key whose `when` says no is left out), and for every built-in tool that is on "Switch <tool> off/on for this site" and "Open <tool> in the menu". `run()` goes through exactly what the menu or the key uses (an action's `run(ctx)`, a shortcut's handler with no event, `useHere(def, on)` for the site switch, `openMenu(id)`). `id` stays the same between pages (`act:`, `key:`, `site:`, `menu:` and `core:` with the tool and action or key id); `hint` is the key as text, or empty. Another core part adds a command with `coreCommands.push({ id, label, run, ok, covers })` |
 | `kitChatDraft(text)` | (`src/20-assistant.js`) opens the Claude chat with `text` in its box after anything already typed there, not sent. False when the chat is switched off on this site |
 
+### The menu's search, Settings boxes and settings page (since 1.25.0, core)
+
+Each tool's part of the menu draws its name, shortcuts, options and site switch inside one Settings box
+(`toolSettings(def, ctx, extraLines, siteLine)` in `src/10-core.js`; the person's own tools use it too). The person may
+rename a tool there: show a tool's name to the person with `toolName(def)`, never `def.name` (the chat's manual gives
+both). The search bar matches names, blurbs, and the labels of keys, options (and their choices) and actions, so keep
+those labels meaningful. The gear opens the menu's own settings, saved as `settings.menu` in `kit:settings`; read one
+with `menuPref(id)`. The menu's shortcut can be changed: use `menuKeys()` / `menuShown()`, not fixed keys.
+
 ## The `ctx` object
 
 | Call | What it does |

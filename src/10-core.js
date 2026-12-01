@@ -17,6 +17,8 @@
   // The version of Kit that is installed (since 1.21.0): what Tampermonkey says, else the one build.js wrote in.
   // Older name used by the Update notice; same value.
   function kitVersion() { return KIT_VERSION; }
+  // The menu's shortcuts as Kit comes: Alt+Shift+K and Ctrl+Shift+K. The person can set one of their own in the
+  // menu's settings (since 1.25.0); menuKeys() gives the ones that work right now.
   const MENU_KEYS = [
     { code: 'KeyK', alt: true, shift: true },
     { code: 'KeyK', ctrl: true, shift: true },
@@ -57,6 +59,50 @@
   const toolSlot = (st, id) => (Object.prototype.hasOwnProperty.call(st.tools, id) && st.tools[id] ? st.tools[id] : (st.tools[id] = {}));
   const without = (list, item) => (Array.isArray(list) ? list.filter((x) => x !== item) : []);
   const withItem = (list, item) => without(list, item).concat(item);
+
+  /* ---- the menu's own settings (since 1.25.0), kept in kit:settings as settings.menu ----
+     How the menu looks (theme, text size, width, accent colour, spacing), how it behaves (where it opens, whether
+     a click outside closes it, whether tools' parts start open, the order of the tools) and its shortcut. A value
+     that is missing or not one Kit knows counts as the default. */
+  const MENU_CHOICES = {
+    theme: [['dark', 'Dark'], ['light', 'Light'], ['auto', 'Follow the computer']],
+    size: [['s', 'Small'], ['m', 'Normal'], ['l', 'Large'], ['xl', 'Larger']],
+    width: [['s', 'Narrow'], ['m', 'Normal'], ['l', 'Wide'], ['xl', 'Wider']],
+    accent: [['teal', 'Teal'], ['blue', 'Blue'], ['violet', 'Violet'], ['pink', 'Pink'], ['orange', 'Orange'], ['green', 'Green']],
+    density: [['compact', 'Compact'], ['normal', 'Normal'], ['roomy', 'Roomy']],
+    place: [['last', 'Where it was last'], ['right', 'Top right'], ['left', 'Top left'], ['center', 'Top centre']],
+    sections: [['closed', 'Closed'], ['open', 'Open']],
+    sort: [['custom', 'Your order'], ['az', 'A to Z']],
+  };
+  const MENU_DEFAULTS = { theme: 'dark', size: 'm', width: 'm', accent: 'teal', density: 'normal', place: 'last', sections: 'closed', sort: 'custom' };
+  // A shortcut Kit can use for its menu: a real key with Alt, Ctrl or Cmd (a single key would be text on every site).
+  const okMenuCombo = (c) => !!c && typeof c === 'object' && typeof c.code === 'string' && /^[A-Za-z0-9]{1,24}$/.test(c.code) && !/^(Shift|Control|Alt|Meta)/.test(c.code) && !!(c.alt || c.ctrl || c.meta);
+  function menuPref(id) {
+    const m = settings.menu && typeof settings.menu === 'object' ? settings.menu : {};
+    const v = Object.prototype.hasOwnProperty.call(m, id) ? m[id] : undefined;
+    if (id === 'outside') return v === true;
+    if (id === 'order') return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+    if (id === 'keys') return Array.isArray(v) && v.length === 1 && okMenuCombo(v[0]) ? [{ code: v[0].code, alt: !!v[0].alt, shift: !!v[0].shift, ctrl: !!v[0].ctrl, meta: !!v[0].meta }] : null;
+    return (MENU_CHOICES[id] || []).some((c) => c[0] === v) ? v : MENU_DEFAULTS[id];
+  }
+  function setMenuPref(id, v) {
+    changeSettings((st) => {
+      const m = st.menu && typeof st.menu === 'object' && !Array.isArray(st.menu) ? st.menu : (st.menu = {});
+      if (v === undefined) delete m[id];
+      else m[id] = v;
+    });
+  }
+  // The shortcuts that open and close the menu right now.
+  const menuKeys = () => menuPref('keys') || MENU_KEYS;
+
+  // A tool's name as the person sees it (since 1.25.0): the name they gave it in its settings, else its own.
+  const NAME_MAX = 60;
+  const cleanName = (v) => String(v === undefined || v === null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
+  function toolName(def) {
+    const s = settings.tools[def.id];
+    const n = s && typeof s.label === 'string' ? cleanName(s.label) : '';
+    return n || def.name;
+  }
 
   /* ══════════════════════════════════════════════════════════════════════
      CORE 2. The tool registry: every tool registers itself with Kit.tool({...})
@@ -148,8 +194,8 @@
     if (IS_MAC && !own && c.alt && c.shift && !c.ctrl && !c.meta) return [{ code: c.code, ctrl: true, shift: true }, c];
     return [c];
   }
-  // The menu's own two shortcuts, the one to show first.
-  const MENU_SHOWN = IS_MAC ? [MENU_KEYS[1], MENU_KEYS[0]] : MENU_KEYS;
+  // The menu's own shortcuts, the one to show first.
+  const menuShown = () => (menuPref('keys') ? menuKeys() : IS_MAC ? [MENU_KEYS[1], MENU_KEYS[0]] : MENU_KEYS);
   const combosLabel = (list) => list.map((c) => comboLabel(c)).join(' or ');
 
   // Everything a tool is handed. Whatever it sets up through here is undone automatically when the tool is switched off.
@@ -496,6 +542,12 @@
     file: 'M7 3h7l5 5v13H7zM14 3v5h5',
     note: 'M5 4h14v12l-5 5H5zM14 21v-5h5',
     send: 'M4 12l16-8-6 16-3-7z',
+    gear: 'M12 9a3 3 0 100 6 3 3 0 000-6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z',
+    search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
+    grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+    up: 'M6 15l6-6 6 6',
+    down: 'M6 9l6 6 6-6',
+    back: 'M15 6l-6 6 6 6',
   };
 
   const BASE_CSS = [
@@ -555,7 +607,7 @@
     '.pickbox{position:fixed;display:none;pointer-events:none;border-radius:3px;outline:2px solid var(--acc);outline-offset:-1px;background:rgba(79,209,197,.18)}',
     '.picktag{position:fixed;left:50%;top:14px;transform:translateX(-50%);padding:8px 14px;border-radius:999px;background:var(--bg);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.4);white-space:nowrap}',
     /* the menu */
-    '.menu{position:fixed;top:16px;right:16px;z-index:2;width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden;pointer-events:auto;animation:rise .18s ease-out}',
+    '.menu{position:fixed;top:16px;right:16px;z-index:2;width:min(var(--mw,420px),calc(100vw - 24px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden;pointer-events:auto;animation:rise .18s ease-out}',
     '.mh{display:flex;align-items:center;gap:8px;padding:11px 9px 10px 12px;border-bottom:1px solid var(--line)}',
     '.brand{display:flex;align-items:center;gap:8px;font-weight:700;white-space:nowrap}',
     '.dot{width:9px;height:9px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px rgba(79,209,197,.25)}',
@@ -586,6 +638,53 @@
     '.acts{display:flex;flex-wrap:wrap;gap:6px}',
     '.note{font-size:12px;color:var(--mute);line-height:1.5}',
     '.tag{font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:999px;background:rgba(255,255,255,.12);color:var(--mute);white-space:nowrap}',
+    /* the menu's search bar, Settings boxes and settings page (since 1.25.0) */
+    '.menu>.mh,.menu>.msearch,.menu>.mb{zoom:var(--mz,1)}',
+    '.menu.at-left:not([data-placed]){left:16px;right:auto}',
+    '.menu.at-center:not([data-placed]){right:auto;left:calc(50% - min(var(--mw,420px),100vw - 24px) / 2)}',
+    '.mgear.on{color:var(--acc);background:var(--raise2)}',
+    '.msearch{display:flex;align-items:center;gap:6px;padding:8px 10px 0 12px;color:var(--mute)}',
+    '.msearch-in{flex:1;padding:6px 9px}',
+    '.msearch-x{width:24px;height:24px}',
+    '.thits{font-size:11.5px;color:var(--acc);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.mfind-set{justify-content:flex-start}',
+    '.tset{display:flex;flex-direction:column;gap:8px;padding:8px 10px 10px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.12)}',
+    '.tset-h{font-size:10.5px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}',
+    '.tset-foot{display:flex;justify-content:flex-end;gap:6px}',
+    '.b.small{padding:4px 8px;font-size:11.5px}',
+    '.phead{display:flex;align-items:center;gap:10px}',
+    '.ptitle{font-weight:700}',
+    '.pcard{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:11px;background:var(--raise)}',
+    '.pline{display:flex;flex-direction:column;gap:5px;font-size:12.5px}',
+    '.seg{display:flex;flex-wrap:wrap;gap:4px}',
+    '.seg .b{padding:5px 9px;font-size:12px}',
+    '.swatches{display:flex;gap:8px}',
+    '.swatch{width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}',
+    '.swatch.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--fg)}',
+    '.olist{display:flex;flex-direction:column;gap:3px}',
+    '.orow{display:flex;align-items:center;gap:6px;padding:3px 4px 3px 6px;border-radius:8px;background:var(--raise);font-size:12.5px}',
+    '.orow.drag{background:var(--raise2);box-shadow:inset 0 0 0 1.5px var(--acc)}',
+    '.orow .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.orow .ib{width:24px;height:24px}',
+    '.orow .ib:disabled{opacity:.3;cursor:default}',
+    '.ohandle{display:inline-grid;place-items:center;width:22px;height:24px;color:var(--mute);cursor:grab;touch-action:none}',
+    '.kgroup{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11.5px;font-weight:700;color:var(--mute)}',
+    '.clash{font-size:11.5px;color:var(--warn);line-height:1.4}',
+    '.clash.big{padding:7px 9px;border-radius:9px;background:rgba(255,180,84,.12);font-size:12px}',
+    /* compact and roomy spacing */
+    '.menu.dense .mb{gap:3px;padding:6px}',
+    '.menu.dense .thead{padding:5px 6px 5px 8px}',
+    '.menu.dense .tbody,.menu.dense .tset{gap:5px}',
+    '.menu.roomy .mb{gap:10px;padding:14px}',
+    '.menu.roomy .thead{padding:13px 8px 13px 13px}',
+    '.menu.roomy .tbody,.menu.roomy .tset{gap:11px}',
+    /* the light theme */
+    '.menu.lt{--fg:#1c2226;--mute:#5b666e;--bg:rgba(250,251,252,.97);--raise:rgba(0,0,0,.045);--raise2:rgba(0,0,0,.09);--line:rgba(0,0,0,.13);--focus:#2463c9;--warn:#a35c00;--bad:#c62828;color:var(--fg);color-scheme:light;box-shadow:0 14px 44px rgba(0,0,0,.2),0 2px 8px rgba(0,0,0,.1)}',
+    '.menu.lt .in,.menu.lt .keychip,.menu.lt .pickr{background:#fff}',
+    '.menu.lt .track{background:rgba(0,0,0,.22)}',
+    '.menu.lt kbd,.menu.lt .tag{background:rgba(0,0,0,.06)}',
+    '.menu.lt .tset{background:rgba(255,255,255,.6)}',
+    '.menu.lt .dot{box-shadow:0 0 0 3px rgba(0,0,0,.08)}',
     '@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}',
   ].join('\n');
 
@@ -1095,23 +1194,39 @@
     if (!IS_TOP) return;
     ensureUi();
     const was = ui.menuOpen;
-    if (typeof at === 'string') ui.open.add(at);
     if (!ui.menu) {
       ui.menuBody = h('div', { class: 'mb' });
-      const head = h('div', { class: 'mh', title: 'Drag to move. Double-click to put it back.' }, h('div', { class: 'brand' }, h('span', { class: 'dot' }), 'Kit'), h('span', { class: 'site', text: HOST, title: HOST }), h('kbd', { text: comboLabel(MENU_SHOWN[0]), title: 'Opens and closes this menu  (' + combosLabel(MENU_SHOWN) + ')' }), h('button', { class: 'ib', type: 'button', title: 'Close  (Esc)', onclick: closeMenu }, icon(I.x)));
-      ui.menu = h('div', { class: 'menu card', hidden: true }, head, ui.menuBody);
+      ui.menuKbd = h('kbd');
+      ui.gear = h('button', { class: 'ib mgear', type: 'button', 'data-menu-settings': '', onclick: () => menuPage(ui.page === 'settings' ? 'tools' : 'settings') }, icon(I.gear, 16));
+      const head = h('div', { class: 'mh', title: 'Drag to move. Double-click to put it back.' }, h('div', { class: 'brand' }, h('span', { class: 'dot' }), 'Kit'), h('span', { class: 'site', text: HOST, title: HOST }), ui.menuKbd, ui.gear, h('button', { class: 'ib', type: 'button', title: 'Close  (Esc)', onclick: closeMenu }, icon(I.x)));
+      ui.menuFind = menuSearchBox();
+      ui.menu = h('div', { class: 'menu card', hidden: true }, head, ui.menuFind.bar, ui.menuBody);
       ui.root.append(ui.menu);
       ui.menuWin = uiWindow(ui.menu, { id: 'menu', handle: head, min: { w: 300, h: 200 } });
+      // "Close when I click outside it" (an option in the menu's settings): a real press anywhere but on Kit.
+      window.addEventListener('pointerdown', menuOutside, true);
+    }
+    if (!was && !ui.menuOnce) {
+      // The first time the menu opens on this page, tools' parts start open if the person asked for that.
+      ui.menuOnce = true;
+      if (menuPref('sections') === 'open') {
+        for (const def of tools) ui.open.add(def.id);
+        if (userTools.openAll) userTools.openAll();
+      }
+    }
+    if (typeof at === 'string') {
+      ui.page = 'tools';
+      if (at.indexOf('user-') === 0 && userTools.open) userTools.open(at);
+      else ui.open.add(at);
     }
     ui.menuOpen = true;
+    menuLook();
     ui.menu.hidden = false;
+    if (!was) menuPlace();
     ui.menuWin.apply();
     if (!menuEscOff) menuEscOff = pushEsc(closeMenu);
     renderMenu();
-    if (typeof at === 'string') {
-      const row = Array.from(ui.menuBody.children).find((r) => r.getAttribute('data-tool') === at);
-      if (row) ui.menuBody.scrollTop = row.offsetTop - ui.menuBody.offsetTop;
-    }
+    if (typeof at === 'string') menuScrollTo(at);
     if (!was) tellMenu(true);
   }
   function closeMenu() {
@@ -1119,9 +1234,160 @@
     ui.menuOpen = false;
     ui.capture = null;
     ui.menu.hidden = true;
+    // The search starts empty and the tools show again the next time the menu opens.
+    ui.query = '';
+    ui.menuFind.box.value = '';
+    ui.page = 'tools';
     if (menuEscOff) menuEscOff();
     menuEscOff = null;
     tellMenu(false);
+  }
+  function menuOutside(e) {
+    if (!e.isTrusted || !ui.menuOpen || ui.capture || !menuPref('outside') || fromUi(e) || picking.on) return;
+    closeMenu();
+  }
+  // Brings a tool's part of the menu into view (a built-in tool's, or one of the person's own).
+  function menuScrollTo(id) {
+    const row = ui.menuBody.querySelector(id.indexOf('user-') === 0 ? '[data-custom="' + id.slice(5).replace(/[^a-zA-Z0-9_-]/g, '') + '"]' : '[data-tool="' + id.replace(/[^a-z0-9-]/g, '') + '"]');
+    if (row) ui.menuBody.scrollTop = row.offsetTop - ui.menuBody.offsetTop;
+  }
+  // The tools' list, or the menu's own settings.
+  function menuPage(page) {
+    ui.page = page;
+    ui.capture = null;
+    ui.menuBody.scrollTop = 0;
+    renderMenu();
+  }
+
+  /* ---- how the menu looks and where it opens (the "Look" and "Behaviour" parts of its settings) ---- */
+  const MENU_ZOOM = { s: 0.9, m: 1, l: 1.12, xl: 1.25 };
+  const MENU_WIDTH = { s: 360, m: 420, l: 500, xl: 600 };
+  // Each accent colour: [on dark, ink on it, on light, ink on it].
+  const MENU_ACCENT = {
+    teal: ['#4fd1c5', '#04211e', '#0f8a7f', '#ffffff'],
+    blue: ['#6aa8ff', '#04162e', '#2463c9', '#ffffff'],
+    violet: ['#b39dff', '#1a0d3d', '#6a48d1', '#ffffff'],
+    pink: ['#ff8fc7', '#3a0420', '#c2337a', '#ffffff'],
+    orange: ['#ffb454', '#2e1a00', '#ad5f00', '#ffffff'],
+    green: ['#7bd88f', '#06240e', '#2a8a43', '#ffffff'],
+  };
+  function menuLight() {
+    const t = menuPref('theme');
+    if (t !== 'auto') return t === 'light';
+    try {
+      return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+    } catch (_) {
+      return false;
+    }
+  }
+  function menuLook() {
+    const m = ui.menu;
+    if (!m) return;
+    const light = menuLight();
+    const density = menuPref('density');
+    const acc = MENU_ACCENT[menuPref('accent')];
+    m.classList.toggle('lt', light);
+    m.classList.toggle('dense', density === 'compact');
+    m.classList.toggle('roomy', density === 'roomy');
+    m.classList.toggle('at-left', menuPref('place') === 'left');
+    m.classList.toggle('at-center', menuPref('place') === 'center');
+    m.style.setProperty('--mz', String(MENU_ZOOM[menuPref('size')]));
+    m.style.setProperty('--mw', MENU_WIDTH[menuPref('width')] + 'px');
+    m.style.setProperty('--acc', light ? acc[2] : acc[0]);
+    m.style.setProperty('--acc-ink', light ? acc[3] : acc[1]);
+    if (ui.menuKbd) {
+      ui.menuKbd.textContent = comboLabel(menuShown()[0]);
+      ui.menuKbd.title = 'Opens and closes this menu  (' + combosLabel(menuShown()) + ')';
+    }
+    if (ui.gear) {
+      ui.gear.classList.toggle('on', ui.page === 'settings');
+      ui.gear.title = ui.page === 'settings' ? 'Back to the tools' : 'Menu settings: look, behaviour and shortcuts';
+    }
+    if (ui.menuFind) ui.menuFind.bar.hidden = ui.page === 'settings';
+  }
+  // Where the menu opens. "Where it was last" keeps the place it was dragged to; the others put it at that spot
+  // each time it opens (keeping a size the person gave it).
+  function menuPlace() {
+    const place = menuPref('place');
+    if (place === 'last') return;
+    const old = winPlace('menu');
+    if (!old) return;
+    winSave('menu', old.w !== null || old.h !== null ? { ax: place === 'center' ? 'center' : place, ay: 'top', x: place === 'center' ? 0 : 16, y: 16, w: old.w, h: old.h } : null);
+  }
+
+  /* ---- the search bar at the top of the menu (since 1.25.0) ----
+     Filters the tools as you type: their names (the ones you gave them too), descriptions, options, buttons and
+     shortcuts, and your own tools as well. Enter opens the first tool that matches; Esc empties the box. */
+  function menuSearchBox() {
+    const box = h('input', { class: 'in msearch-in', type: 'text', placeholder: 'Search tools, options and shortcuts', title: 'Type to filter the tools. Enter opens the first match.', spellcheck: false, autocomplete: 'off', 'aria-label': 'Search Kit\'s tools' });
+    const clear = h('button', { class: 'ib msearch-x', type: 'button', title: 'Clear the search', hidden: true, onclick: () => menuSearch('') }, icon(I.x, 13));
+    box._input = () => menuSearch(box.value, true);
+    box._enter = () => menuOpenFirst();
+    box._esc = () => (box.value ? menuSearch('') : box.blur());
+    return { box, clear, bar: h('div', { class: 'msearch' }, icon(I.search, 14), box, clear) };
+  }
+  function menuSearch(text, typed) {
+    ui.query = String(text).slice(0, 100);
+    if (!typed) ui.menuFind.box.value = ui.query;
+    ui.menuFind.clear.hidden = !ui.query;
+    ui.menuBody.scrollTop = 0;
+    renderMenu();
+  }
+  const menuWords = () => (ui.query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const hasWords = (text, words) => {
+    const t = String(text || '').toLowerCase();
+    return words.every((w) => t.includes(w));
+  };
+  // The parts of a tool (shortcuts, options, buttons) with the text each one can be found by.
+  function toolBits(def) {
+    const out = [];
+    for (const k of def.keys || []) out.push([k.label, k.label + ' ' + combosLabel(combosFor(def, k)) + ' shortcut']);
+    for (const o of def.options || []) out.push([o.label, o.label + ' ' + (o.choices || []).map((c) => c[1]).join(' ')]);
+    for (const a of def.actions || []) out.push([a.label, a.label]);
+    return out;
+  }
+  // Does this tool match the search? extra: more text it can be found by (your own tools' descriptions).
+  function menuMatch(def, extra) {
+    const words = menuWords();
+    if (!words.length) return true;
+    const all = [toolName(def), def.name, def.blurb || '', extra || ''].concat(toolBits(def).map((b) => b[1])).join('\n');
+    return hasWords(all, words);
+  }
+  // The parts of a tool that match the search by themselves, to show under its name.
+  function menuHits(def) {
+    const words = menuWords();
+    if (!words.length || hasWords(toolName(def) + ' ' + def.name, words)) return [];
+    return toolBits(def).filter((b) => hasWords(b[1], words)).map((b) => b[0]);
+  }
+  function menuHitLine(def) {
+    const hits = menuHits(def);
+    return hits.length ? h('span', { class: 'thits', text: 'Matches: ' + hits.slice(0, 3).join(', ') + (hits.length > 3 ? ' and ' + (hits.length - 3) + ' more' : '') }) : null;
+  }
+  // The built-in tools in the order the person chose (by dragging, or A to Z). Tools added later come last.
+  function orderedTools() {
+    const list = tools.slice();
+    if (menuPref('sort') === 'az') return list.sort((a, b) => toolName(a).localeCompare(toolName(b)));
+    const order = menuPref('order');
+    const pos = (d) => {
+      const i = order.indexOf(d.id);
+      return i < 0 ? order.length + tools.indexOf(d) : i;
+    };
+    return list.sort((a, b) => pos(a) - pos(b));
+  }
+  // Words the menu's own settings can be found by.
+  const MENU_SETTINGS_WORDS = 'menu settings look theme dark light colour color accent text size width spacing compact roomy behaviour behavior opens left right centre center click outside sections order a to z drag shortcuts shortcut clash reset';
+  // Enter in the search box: open the first tool that matches (or the menu's settings).
+  function menuOpenFirst() {
+    if (!menuWords().length) return;
+    const def = orderedTools().find((d) => menuMatch(d)) || (userTools.matches ? userTools.matches()[0] : null);
+    if (def) {
+      if (def.user && userTools.open) userTools.open(def.id);
+      else ui.open.add(def.id);
+      renderMenu();
+      menuScrollTo(def.id);
+      return;
+    }
+    if (hasWords(MENU_SETTINGS_WORDS, menuWords())) menuPage('settings');
   }
   const toggleMenu = () => (ui.menuOpen ? closeMenu() : openMenu());
 
@@ -1185,10 +1451,11 @@
     const bag = running.get(def.id);
     const open = ui.open.has(def.id);
     const s = settings.tools[def.id] || {};
+    const name = toolName(def);
     const head = h(
       'div',
       { class: 'thead' },
-      switchEl(st.on, 'Switch ' + def.name + ' on or off', (v) =>
+      switchEl(st.on, 'Switch ' + name + ' on or off', (v) =>
         changeSettings((x) => {
           toolSlot(x, def.id).on = v;
         })
@@ -1204,41 +1471,28 @@
             renderMenu();
           },
         },
-        h('span', { class: 'tname' }, def.name, st.on && !st.here ? h('span', { class: 'tag', style: 'margin-left:8px', text: def.siteMode === 'optin' ? 'not on this site' : 'off on this site' }) : null),
-        h('span', { class: 'tblurb', text: def.blurb || '' })
+        h('span', { class: 'tname' }, name, st.on && !st.here ? h('span', { class: 'tag', style: 'margin-left:8px', text: def.siteMode === 'optin' ? 'not on this site' : 'off on this site' }) : null),
+        h('span', { class: 'tblurb', text: def.blurb || '' }),
+        menuHitLine(def)
       ),
       h('span', { class: 'ib chev' }, icon(I.chev))
     );
     const row = h('div', { class: 'tool' + (st.on ? '' : ' off') + (open ? ' open' : ''), 'data-tool': def.id }, head);
     if (!open) return row;
 
-    // A tool's part of the menu: its shortcuts, options and site switch ("setup"), and its buttons and panel
-    // ("main"). Setup comes first, unless the tool says panelFirst: then what it does comes before how it is set up.
+    // A tool's part of the menu: its Settings (name, shortcuts, options, site switch, reset) and its buttons and
+    // panel ("main"). Settings come first, unless the tool says panelFirst: then what it does comes before how it
+    // is set up.
     const body = h('div', { class: 'tbody' });
-    const setup = [];
     const main = [];
-    for (const k of def.keys || []) setup.push(keyLine(def, k));
-    for (const o of def.options || []) setup.push(h('div', { class: 'line opt' }, h('span', { class: 'grow', text: o.label }), optionControl(def, o, bag && bag.ctx)));
+    let site;
     if (def.siteMode === 'optin') {
       const on = (s.sitesOn || []).includes(HOST) || (hostIn(def.defaultSites) && !(s.sitesOff || []).includes(HOST));
-      setup.push(
-        h(
-          'div',
-          { class: 'line' },
-          h('span', { class: 'grow', text: 'Use on ' + HOST }),
-          switchEl(on, 'This tool only runs on sites you choose', (v) => useHere(def, v))
-        )
-      );
+      site = h('div', { class: 'line' }, h('span', { class: 'grow', text: 'Use on ' + HOST }), switchEl(on, 'This tool only runs on sites you choose', (v) => useHere(def, v)));
     } else {
-      setup.push(
-        h(
-          'div',
-          { class: 'line' },
-          h('span', { class: 'grow', text: 'Use on ' + HOST }),
-          switchEl(!(s.sitesOff || []).includes(HOST), 'Switch this tool off for this site only', (v) => useHere(def, v))
-        )
-      );
+      site = h('div', { class: 'line' }, h('span', { class: 'grow', text: 'Use on ' + HOST }), switchEl(!(s.sitesOff || []).includes(HOST), 'Switch this tool off for this site only', (v) => useHere(def, v)));
     }
+    const setup = [toolSettings(def, bag && bag.ctx, [], site)];
     if (bag) {
       if ((def.actions || []).length) main.push(h('div', { class: 'acts' }, def.actions.map((a) => actionButton(def, a, bag.ctx))));
       if (typeof def.panel === 'function') {
@@ -1253,6 +1507,291 @@
     body.append(...(def.panelFirst ? main.concat(setup) : setup.concat(main)));
     row.append(body);
     return row;
+  }
+
+  /* ---- a tool's Settings (since 1.25.0): the same box for built-in tools and the person's own ----
+     Its name, any lines the caller adds (your own tools: where they run), its shortcuts, its options, its switch
+     for this site (built-in tools) and a button that puts all of these back as the tool came. */
+  function toolSettings(def, ctx, extra, site) {
+    const box = h('div', { class: 'tset', 'data-settings': def.id }, h('div', { class: 'tset-h', text: 'Settings' }), nameLine(def));
+    for (const n of extra || []) if (n) box.append(n);
+    for (const k of def.keys || []) box.append(keyLine(def, k));
+    for (const o of def.options || []) box.append(h('div', { class: 'line opt' }, h('span', { class: 'grow', text: o.label }), optionControl(def, o, ctx)));
+    if (site) box.append(site);
+    box.append(
+      h(
+        'div',
+        { class: 'tset-foot' },
+        h('button', { class: 'b', type: 'button', 'data-reset-tool': def.id, title: 'Puts its name, shortcuts, options' + (def.user ? '' : ' and site switches') + ' back as they came. What it has saved (notes, rules, lists) is kept.', onclick: () => resetTool(def) }, 'Reset to defaults')
+      )
+    );
+    return box;
+  }
+  // The tool's name: a box to give it a name of your own, and a button back to the name it came with.
+  function nameLine(def) {
+    const own = toolName(def) !== def.name;
+    const input = h('input', { class: 'in', type: 'text', value: toolName(def), placeholder: def.name, maxLength: NAME_MAX, title: 'The name shown in the menu, the command palette and the chat with Claude', spellcheck: false, 'data-keep': 'name:' + def.id, 'data-name': def.id, onchange: () => leave() });
+    const commit = () => {
+      input._done = true;
+      setToolName(def, input.value);
+    };
+    const leave = () => {
+      if (!ui.drawing && input.isConnected) commit();
+    };
+    input._enter = commit;
+    input._esc = () => {
+      input.value = toolName(def);
+      input.blur();
+    };
+    return h('div', { class: 'line opt' }, h('span', { class: 'grow', text: 'Name' }), input, own ? h('button', { class: 'b small', type: 'button', 'data-name-back': def.id, title: 'Back to its original name: ' + def.name, onclick: () => setToolName(def, '') }, 'Original name') : null);
+  }
+  function setToolName(def, value) {
+    const n = cleanName(value);
+    const label = n && n !== def.name ? n : null;
+    const now = toolName(def) !== def.name ? toolName(def) : null;
+    if (label === now) return renderMenu();
+    changeSettings((st) => {
+      const t = toolSlot(st, def.id);
+      if (label) t.label = label;
+      else delete t.label;
+    });
+    syncGmMenu();
+  }
+  const TOOL_RESET = ['opts', 'keys', 'label', 'sitesOn', 'sitesOff'];
+  const copyJson = (v) => safeApply(safeParse, undefined, [safeApply(safeStringify, undefined, [v])]);
+  // Back to how the tool came (whether it is switched on stays as it is). A message offers Undo.
+  function resetTool(def) {
+    const before = copyJson(settings.tools[def.id] || {});
+    const put = (from) => {
+      changeSettings((st) => {
+        const t = toolSlot(st, def.id);
+        for (const k of TOOL_RESET) {
+          if (from && Object.prototype.hasOwnProperty.call(from, k)) t[k] = from[k];
+          else delete t[k];
+        }
+      });
+      restartTool(def.id);
+      renderMenu();
+    };
+    put(null);
+    toast(toolName(def) + ' is back to its defaults.', [{ label: 'Undo', run: () => put(before) }]);
+  }
+
+  /* ---- the menu's own settings page (the gear in its title bar, since 1.25.0) ---- */
+  // A row of buttons to choose one of a few things.
+  function segCtl(id, title, first) {
+    const now = menuPref(id);
+    return h(
+      'div',
+      { class: 'seg', role: 'group', title: title || '', 'data-pref': id },
+      MENU_CHOICES[id].map((c) => h('button', { class: 'b' + (c[0] === now ? ' on' : ''), type: 'button', 'data-value': c[0], 'aria-pressed': String(c[0] === now), onclick: () => {
+            if (first) first();
+            setMenuPref(id, c[0] === MENU_DEFAULTS[id] ? undefined : c[0]);
+          },
+        }, c[1]))
+    );
+  }
+  function prefLine(label, ctl) {
+    return h('div', { class: 'pline' }, h('span', { class: 'plabel', text: label }), ctl);
+  }
+  function drawSettings() {
+    const light = menuLight();
+    const nowAcc = menuPref('accent');
+    const swatches = h(
+      'div',
+      { class: 'swatches', 'data-pref': 'accent' },
+      MENU_CHOICES.accent.map((c) =>
+        h('button', { class: 'swatch' + (c[0] === nowAcc ? ' on' : ''), type: 'button', title: c[1], 'aria-label': c[1], 'aria-pressed': String(c[0] === nowAcc), 'data-value': c[0], style: 'background:' + MENU_ACCENT[c[0]][light ? 2 : 0], onclick: () => setMenuPref('accent', c[0] === MENU_DEFAULTS.accent ? undefined : c[0]) })
+      )
+    );
+    const place = h(
+      'select',
+      {
+        class: 'pickr',
+        title: 'Where the menu opens',
+        'data-pref': 'place',
+        onchange: () => {
+          setMenuPref('place', place.value === MENU_DEFAULTS.place ? undefined : place.value);
+          menuPlace();
+        },
+      },
+      MENU_CHOICES.place.map((c) => h('option', { value: c[0], text: c[1] }))
+    );
+    place.value = menuPref('place');
+    // Choosing a width forgets a width given by dragging the menu's edge, so the choice shows at once.
+    const width = segCtl('width', 'How wide the menu is', () => {
+      const old = winPlace('menu');
+      if (old && old.w !== null) winSave('menu', { ax: old.ax, ay: old.ay, x: old.x, y: old.y, w: null, h: old.h });
+    });
+    return [
+      h('div', { class: 'phead' }, h('button', { class: 'b', type: 'button', 'data-menu-back': '', onclick: () => menuPage('tools') }, icon(I.back, 14), 'Back to the tools'), h('span', { class: 'ptitle', text: 'Menu settings' })),
+      h(
+        'section',
+        { class: 'pcard', 'data-part': 'look' },
+        h('div', { class: 'tset-h', text: 'Look' }),
+        prefLine('Theme', segCtl('theme')),
+        prefLine('Text size', segCtl('size')),
+        prefLine('Menu width', width),
+        prefLine('Accent colour', swatches),
+        prefLine('Spacing', segCtl('density'))
+      ),
+      h(
+        'section',
+        { class: 'pcard', 'data-part': 'behaviour' },
+        h('div', { class: 'tset-h', text: 'Behaviour' }),
+        h('div', { class: 'line' }, h('span', { class: 'grow', text: 'Where the menu opens' }), place),
+        h('div', { class: 'line' }, h('span', { class: 'grow', text: 'Close it when I click outside it' }), h('span', { 'data-pref': 'outside' }, switchEl(menuPref('outside'), 'Close the menu when you click on the page', (v) => setMenuPref('outside', v || undefined)))),
+        prefLine('Tool sections start', segCtl('sections', 'Whether each tool\'s part of the menu starts open or closed when the menu first opens on a page')),
+        prefLine('Order of the tools', segCtl('sort')),
+        menuPref('sort') === 'custom' ? orderList() : h('div', { class: 'note', text: 'Tools are listed by name, A to Z (your own tools too).' })
+      ),
+      h('section', { class: 'pcard', 'data-part': 'shortcuts' }, h('div', { class: 'tset-h', text: 'Shortcuts' }), ...shortcutList()),
+      h(
+        'div',
+        { class: 'tset-foot' },
+        h('button', { class: 'b bad', type: 'button', 'data-menu-reset': '', title: 'Look, behaviour, order and the menu\'s shortcut back as Kit comes. Each tool keeps its own settings (each has its own reset).', onclick: resetMenuSettings }, 'Reset all menu settings')
+      ),
+    ];
+  }
+  function resetMenuSettings() {
+    const before = copyJson(settings.menu || {});
+    const put = (m) => {
+      changeSettings((st) => {
+        st.menu = m;
+      });
+      menuPlace();
+    };
+    put({});
+    toast('Menu settings are back as Kit comes.', [{ label: 'Undo', run: () => put(before) }]);
+  }
+
+  // The tools in the order they are listed, to drag (by the handle) or move with the arrows.
+  function orderList() {
+    const list = h('div', { class: 'olist', 'data-order-list': '' });
+    const save = () => setMenuPref('order', Array.from(list.children).map((r) => r.getAttribute('data-order')));
+    const all = orderedTools();
+    all.forEach((def, i) => {
+      const row = h('div', { class: 'orow', 'data-order': def.id });
+      const move = (by) => {
+        const sib = by < 0 ? row.previousElementSibling : row.nextElementSibling;
+        if (!sib) return;
+        if (by < 0) list.insertBefore(row, sib);
+        else list.insertBefore(sib, row);
+        save();
+      };
+      row.append(
+        h('span', { class: 'ohandle', title: 'Drag to move', onpointerdown: (e) => orderDrag(e, row, list, save) }, icon(I.grip, 15)),
+        h('span', { class: 'grow oname', text: toolName(def) }),
+        h('button', { class: 'ib', type: 'button', title: 'Move up', 'data-move': 'up', disabled: i === 0, onclick: () => move(-1) }, icon(I.up, 14)),
+        h('button', { class: 'ib', type: 'button', title: 'Move down', 'data-move': 'down', disabled: i === all.length - 1, onclick: () => move(1) }, icon(I.down, 14))
+      );
+      list.append(row);
+    });
+    return list;
+  }
+  // Dragging a tool's row by its handle: real presses and moves only; the order is saved when it is let go. The
+  // list (which stays put while its rows move) holds on to the mouse until then.
+  function orderDrag(e, row, list, save) {
+    if (!e.isTrusted || e.button !== 0) return;
+    evPrevent(e);
+    const id = e.pointerId;
+    try {
+      list.setPointerCapture(id);
+    } catch (_) {}
+    row.classList.add('drag');
+    ui.root.classList.add('dragging');
+    const move = (ev) => {
+      if (!ev.isTrusted || ev.pointerId !== id) return;
+      let before = null;
+      for (const r of list.children) {
+        if (r === row) continue;
+        const b = r.getBoundingClientRect();
+        if (ev.clientY < b.top + b.height / 2) {
+          before = r;
+          break;
+        }
+      }
+      if (before ? before !== row.nextElementSibling : list.lastElementChild !== row) list.insertBefore(row, before);
+    };
+    const end = (ev) => {
+      if (!ev.isTrusted || ev.pointerId !== id) return;
+      list.removeEventListener('pointermove', move);
+      list.removeEventListener('pointerup', end);
+      list.removeEventListener('pointercancel', end);
+      try {
+        list.releasePointerCapture(id);
+      } catch (_) {}
+      row.classList.remove('drag');
+      ui.root.classList.remove('dragging');
+      save();
+    };
+    list.addEventListener('pointermove', move);
+    list.addEventListener('pointerup', end);
+    list.addEventListener('pointercancel', end);
+  }
+
+  // Every shortcut in one list: the menu's own, then each tool's (built-in and your own), with a warning on any
+  // two that are the same keys. Keys for when the menu is open only clash with each other.
+  function shortcutClashes() {
+    const seen = [];
+    const out = new Map(); // "tool:key" -> the other one's name
+    for (const def of allTools()) {
+      if (!toolState(def).on) continue;
+      for (const k of def.keys || []) for (const c of combosFor(def, k)) seen.push({ def, k, c, menu: !!k.menu });
+    }
+    for (const c of menuKeys()) seen.push({ def: null, k: null, c, menu: false });
+    const nameOf = (x) => (x.def ? toolName(x.def) + ': ' + x.k.label : 'Open the Kit menu');
+    const idOf = (x) => (x.def ? x.def.id + ':' + x.k.id : 'menu');
+    for (let i = 0; i < seen.length; i++) {
+      for (let j = i + 1; j < seen.length; j++) {
+        const a = seen[i];
+        const b = seen[j];
+        if (a.menu !== b.menu || idOf(a) === idOf(b) || !sameKeys(a.c, b.c)) continue;
+        if (!out.has(idOf(a))) out.set(idOf(a), nameOf(b));
+        if (!out.has(idOf(b))) out.set(idOf(b), nameOf(a));
+      }
+    }
+    return out;
+  }
+  const sameKeys = (a, b) => a.code === b.code && !!a.alt === !!b.alt && !!a.shift === !!b.shift && !!a.ctrl === !!b.ctrl && !!a.meta === !!b.meta;
+  function shortcutList() {
+    const clash = shortcutClashes();
+    const warn = (id) => (clash.has(id) ? h('div', { class: 'clash', text: 'Same keys as ' + clash.get(id) + '. Only one of them will work.' }) : null);
+    const capturing = ui.capture && ui.capture.menu;
+    const own = !!menuPref('keys');
+    const out = [];
+    if (clash.size) out.push(h('div', { class: 'clash big', 'data-clashes': String(clash.size) }, clash.size === 2 ? 'Two shortcuts are the same keys. Change one of them.' : clash.size + ' shortcuts share keys with another. Change them so each is different.'));
+    out.push(
+      h(
+        'div',
+        { class: 'line' },
+        h('span', { class: 'grow', text: 'Open the Kit menu' }),
+        h('button', {
+          class: 'keychip' + (capturing ? ' cap' : ''),
+          type: 'button',
+          'data-menu-key': '',
+          title: 'Click, then press the keys you want (with Alt, Ctrl or Cmd). Esc cancels.',
+          text: capturing ? 'Press keys…' : combosLabel(menuShown()),
+          onclick: () => {
+            ui.capture = capturing ? null : { menu: true };
+            renderMenu();
+          },
+        }),
+        own ? h('button', { class: 'b small', type: 'button', 'data-menu-key-back': '', title: 'Back to ' + combosLabel(IS_MAC ? [MENU_KEYS[1], MENU_KEYS[0]] : MENU_KEYS), onclick: () => setMenuPref('keys', undefined) }, 'Default') : null
+      ),
+      warn('menu')
+    );
+    for (const def of orderedTools().concat(userTools.defs())) {
+      if (!(def.keys || []).length) continue;
+      out.push(h('div', { class: 'kgroup' }, h('span', { text: toolName(def) }), toolState(def).on ? null : h('span', { class: 'tag', text: 'off' })));
+      for (const k of def.keys) {
+        const line = keyLine(def, k);
+        line.setAttribute('data-key', def.id + ':' + k.id);
+        out.push(line, warn(def.id + ':' + k.id));
+      }
+    }
+    out.push(h('div', { class: 'note', text: 'Click a shortcut, then press the keys you want. Backspace removes a tool\'s shortcut. Esc cancels.' }));
+    return out.filter(Boolean);
   }
 
   // The "Use on <this site>" switch of a tool's part of the menu (and the command palette's "Switch … for this
@@ -1361,20 +1900,31 @@
     if (typingIn) menuTypeOn(typingIn); // a box being typed in keeps its text and its cursor
   }
   function drawMenu(paused) {
+    menuLook();
+    if (ui.page === 'settings') return ui.menuBody.replaceChildren(...drawSettings(), h('div', { class: 'kitver', text: 'Kit version ' + KIT_VERSION }));
+    const searching = menuWords().length > 0;
+    const found = orderedTools().filter((d) => menuMatch(d));
+    const bottom = menuPieces(menuExtras.bottom); // your own tools (filtered by the search as well)
+    const settingsHit = searching && hasWords(MENU_SETTINGS_WORDS, menuWords());
     ui.menuBody.replaceChildren(
-      h(
-        'div',
-        { class: 'siterow' },
-        switchEl(!paused, 'Switch every Kit tool off for this site', (v) =>
-          changeSettings((x) => {
-            x.pausedSites = v ? without(x.pausedSites, HOST) : withItem(x.pausedSites, HOST);
-          })
-        ),
-        h('span', { text: paused ? 'Kit is paused on this site' : 'Kit is on for this site' })
-      ),
-      ...menuPieces(menuExtras.top),
-      ...tools.map(toolRow),
-      ...menuPieces(menuExtras.bottom),
+      // While searching, only the tools that match are shown (and the menu's settings, if they match).
+      searching
+        ? null
+        : h(
+            'div',
+            { class: 'siterow' },
+            switchEl(!paused, 'Switch every Kit tool off for this site', (v) =>
+              changeSettings((x) => {
+                x.pausedSites = v ? without(x.pausedSites, HOST) : withItem(x.pausedSites, HOST);
+              })
+            ),
+            h('span', { text: paused ? 'Kit is paused on this site' : 'Kit is on for this site' })
+          ),
+      ...(searching ? [] : menuPieces(menuExtras.top)),
+      ...found.map(toolRow),
+      ...bottom,
+      settingsHit ? h('button', { class: 'b mfind-set', type: 'button', 'data-open-settings': '', onclick: () => menuPage('settings') }, icon(I.gear, 14), 'Menu settings: look, behaviour and shortcuts') : null,
+      searching && !found.length && !bottom.length && !settingsHit ? h('div', { class: 'note mnone', text: 'Nothing matches “' + ui.query.trim() + '”. Try another word, or clear the search.' }) : null,
       h('div', { class: 'kitver', text: 'Kit version ' + KIT_VERSION })
     );
   }
@@ -1393,7 +1943,7 @@
     const add = (id, label, run, hint) => {
       if (!covered.has(id) && !out.some((c) => c.id === id)) out.push({ id, label: String(label), hint: hint || '', run });
     };
-    add('core:menu', 'Open the Kit menu', () => openMenu(), combosLabel(MENU_SHOWN));
+    add('core:menu', 'Open the Kit menu', () => openMenu(), combosLabel(menuShown()));
     add('core:windows', 'Put Kit\'s windows back where they started', () => winResetAll());
     for (const c of coreCommands) {
       let ok = true;
@@ -1410,7 +1960,7 @@
       const def = bag.def;
       if (def.id === skip) continue;
       const ctx = def.user ? null : bag.ctx; // your own tools' buttons are drawn with no ctx in the menu as well
-      for (const a of def.actions || []) add('act:' + def.id + ':' + a.id, def.name + ': ' + a.label, () => a.run(ctx));
+      for (const a of def.actions || []) add('act:' + def.id + ':' + a.id, toolName(def) + ': ' + a.label, () => a.run(ctx));
       for (const k of def.keys || []) {
         const fn = k.menu ? null : bag.keys.get(k.id); // a menu key belongs with the menu (its action is listed above)
         if (!fn) continue;
@@ -1421,15 +1971,15 @@
           } catch (_) {}
           if (!ok) continue; // a key that only applies at certain moments (a video playing, say) and not now
         }
-        add('key:' + def.id + ':' + k.id, def.name + ': ' + k.label, () => fn(), def.user ? '' : combosLabel(combosFor(def, k)));
+        add('key:' + def.id + ':' + k.id, toolName(def) + ': ' + k.label, () => fn(), def.user ? '' : combosLabel(combosFor(def, k)));
       }
     }
     // Every built-in tool that is switched on: its site switch, and its part of the menu.
     for (const def of tools) {
       if (def.id === skip) continue;
       const st = toolState(def);
-      if (st.on) add('site:' + def.id, 'Switch ' + def.name + (st.here ? ' off' : ' on') + ' for this site', () => useHere(def, !st.here));
-      add('menu:' + def.id, 'Open ' + def.name + ' in the menu', () => openMenu(def.id));
+      if (st.on) add('site:' + def.id, 'Switch ' + toolName(def) + (st.here ? ' off' : ' on') + ' for this site', () => useHere(def, !st.here));
+      add('menu:' + def.id, 'Open ' + toolName(def) + ' in the menu', () => openMenu(def.id));
     }
     return out;
   }
@@ -1438,7 +1988,7 @@
   let gmKey = '';
   function syncGmMenu() {
     if (!IS_TOP || typeof GM_registerMenuCommand !== 'function') return;
-    const key = String(kitPausedHere());
+    const key = String(kitPausedHere()) + combosLabel(menuShown());
     if (key === gmKey) return;
     if (gmIds.length) {
       if (typeof GM_unregisterMenuCommand !== 'function') return;
@@ -1450,7 +2000,7 @@
       gmIds = [];
     }
     gmKey = key;
-    gmIds.push(GM_registerMenuCommand('Open the Kit menu  (' + (IS_MAC ? combosLabel(MENU_SHOWN) : comboLabel(MENU_KEYS[0])) + ')', toggleMenu));
+    gmIds.push(GM_registerMenuCommand('Open the Kit menu  (' + (IS_MAC ? combosLabel(menuShown()) : comboLabel(menuKeys()[0])) + ')', toggleMenu));
     gmIds.push(GM_registerMenuCommand('Put Kit\'s windows back where they started', winResetAll));
     gmIds.push(
       GM_registerMenuCommand(kitPausedHere() ? 'Resume Kit on this site' : 'Pause Kit on this site', () =>
@@ -1554,12 +2104,13 @@
     const cap = ui.capture;
     ui.capture = null;
     if (e.key === 'Escape') return renderMenu();
+    if (cap.menu) return captureMenuKey(e);
     const every = allTools();
     const def = every.find((t) => t.id === cap.tool);
     if (!def) return renderMenu();
     const combo = e.key === 'Backspace' || e.key === 'Delete' ? null : { code: e.code, alt: e.altKey, shift: e.shiftKey, ctrl: e.ctrlKey, meta: e.metaKey };
     if (combo) {
-      if (MENU_KEYS.some((m) => sameCombo(e, m))) {
+      if (menuKeys().some((m) => sameCombo(e, m))) {
         toast('Those keys open this menu. Pick others.');
         return renderMenu();
       }
@@ -1574,7 +2125,7 @@
           if (other.id === def.id && k.id === cap.key) continue;
           if (!!k.menu !== !!(mine && mine.menu)) continue; // a key for when the menu is open never gets in the way of an everyday one
           if (combosFor(other, k).some((c) => sameCombo(e, c)) && toolState(other).on) {
-            toast('Already used by ' + other.name + ' (' + k.label + ').');
+            toast('Already used by ' + toolName(other) + ' (' + k.label + ').');
             return renderMenu();
           }
         }
@@ -1586,11 +2137,32 @@
     });
   }
 
+  // A new shortcut for the menu itself (from the menu's settings). It needs Alt, Ctrl or Cmd, and may not be one a
+  // tool that is switched on uses. Backspace puts the shortcut Kit came with back.
+  function captureMenuKey(e) {
+    if (e.key === 'Backspace' || e.key === 'Delete') return setMenuPref('keys', undefined);
+    const combo = { code: e.code, alt: e.altKey, shift: e.shiftKey, ctrl: e.ctrlKey, meta: e.metaKey };
+    if (!okMenuCombo(combo)) {
+      toast('The menu\'s shortcut needs Alt, Ctrl or Cmd in it. Pick others.');
+      return renderMenu();
+    }
+    for (const other of allTools()) {
+      for (const k of other.keys || []) {
+        if (k.menu || !toolState(other).on) continue;
+        if (combosFor(other, k).some((c) => sameCombo(e, c))) {
+          toast('Already used by ' + toolName(other) + ' (' + k.label + ').');
+          return renderMenu();
+        }
+      }
+    }
+    setMenuPref('keys', MENU_KEYS.some((m) => sameCombo(e, m)) ? undefined : [combo]);
+  }
+
   function onKeyDown(e) {
     owed.delete(e.code);
     if (winKey(e)) return; // Esc while a window is being dragged
     if (ui.capture) return captureKey(e);
-    if (IS_TOP && MENU_KEYS.some((c) => sameCombo(e, c))) {
+    if (IS_TOP && menuKeys().some((c) => sameCombo(e, c))) {
       swallow(e);
       if (!e.repeat) toggleMenu();
       return;
@@ -1743,7 +2315,7 @@
   }
   // In a frame: Kit's menu shortcut.
   function relayMenu(e) {
-    return !IS_TOP && MENU_KEYS.some((c) => sameCombo(e, c)) && relaySend(e, '', 'menu');
+    return !IS_TOP && menuKeys().some((c) => sameCombo(e, c)) && relaySend(e, '', 'menu');
   }
   // In a frame: a shortcut of a tool that runs in the top window only. Never a single key: it must have Alt, Ctrl
   // or Cmd in it. The frame hands it up only if that tool would be running at the top, as far as it can tell.
@@ -1852,7 +2424,7 @@
   // first or second in line here; either way exactly one of the two deals with the key).
   function onFrameKeyDown(e) {
     if (!e.isTrusted || helperKey(e)) return;
-    const menu = MENU_KEYS.some((c) => sameCombo(e, c));
+    const menu = menuKeys().some((c) => sameCombo(e, c));
     if (!menu && !(e.altKey || e.ctrlKey || e.metaKey)) return;
     if (kitLives(e.currentTarget)) return;
     if (menu) {
