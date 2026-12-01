@@ -81,7 +81,7 @@ function chatStore(id, pairs, size) {
   await send('tell me a lot', stream(parts, { gap: 120, tokens: 3412 }));
   const call1 = api.calls[api.calls.length - 1];
   const b1 = call1.body;
-  check('the request asks for a streamed reply of up to 128,000 tokens, with the key only in the Authorization header', b1.stream === true && b1.max_tokens === 128000 && J(Object.keys(b1).sort()) === '["max_tokens","messages","model","stream","system"]' && !call1.raw.includes(KEY) && call1.headers.authorization === 'Bearer ' + KEY && Object.entries(call1.headers).every(([k, v]) => k === 'authorization' || !String(v).includes(KEY)) && t.events.filter((e) => e.type === 'api').every((e) => e.timeout === undefined && e.anonymous === true), Object.keys(b1));
+  check('the request asks for a streamed reply of up to 128,000 tokens, with the key only in the Authorization header', b1.stream === true && b1.max_tokens === 128000 && J(Object.keys(b1).sort()) === '["max_tokens","messages","model","output_config","stream","system"]' && !call1.raw.includes(KEY) && call1.headers.authorization === 'Bearer ' + KEY && Object.entries(call1.headers).every(([k, v]) => k === 'authorization' || !String(v).includes(KEY)) && t.events.filter((e) => e.type === 'api').every((e) => e.timeout === undefined && e.anonymous === true), Object.keys(b1));
   await page.waitForFunction(() => /a long/.test((window.__kitRoot.querySelector('.asst-list .asst-msg.claude:not(.dim):last-of-type') || {}).textContent || ''));
   const during = await lastSaid();
   const duringButton = await button();

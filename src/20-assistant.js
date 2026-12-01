@@ -37,6 +37,12 @@
     ['claude-opus-5-5', 'Opus 5.5'],
     ['claude-fable-5-2', 'Fable 5.2'],
   ];
+  // How much Claude thinks before it answers (sent as the request's effort). Every model Kit offers takes all three.
+  const ASST_EFFORTS = [
+    ['low', 'Low (faster and cheaper)'],
+    ['medium', 'Medium'],
+    ['high', 'High (slower and more careful)'],
+  ];
   const ASST_APP_LINK = 'claude://claude.ai/new?q=';
   const ASST_WEB_LINK = 'https://claude.ai/new?q=';
   const ASST_REPO = 'williamkemblecurry-arch/kit'; // where "Send to Claude Code" asks for changes to Kit itself
@@ -84,10 +90,11 @@
     id: 'claude',
     name: 'Claude',
     blurb: 'Chat with Claude about this page and your tools. It can make new tools for you.',
-    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. Several chats can be open at once in tabs along the top: + starts a new one, × closes a tab (the chat stays saved), and a reply keeps arriving in a tab that is not in front, which shows a dot until you look. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived. To show Claude a file, drag it onto the chat or press the paperclip: PDFs, pictures (PNG, JPG, GIF, WebP) and plain text files go with your next message (only their names are kept in the saved chat). With the Claude app, add files in the app instead.',
+    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. Several chats can be open at once in tabs along the top: + starts a new one, × closes a tab (the chat stays saved), and a reply keeps arriving in a tab that is not in front, which shows a dot until you look. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived. To show Claude a file, drag it onto the chat or press the paperclip: PDFs, pictures (PNG, JPG, GIF, WebP) and plain text files go with your next message (only their names are kept in the saved chat). With the Claude app, add files in the app instead. Under the message box, two small lists choose the model and the effort for the chat in front: effort is how much Claude thinks before answering (low is faster and cheaper, high is slower and more careful). Each tab keeps its own choice, and the choice of the chat in front is also this tool\'s Model and Effort options (changing those changes the chat in front, and a new tab starts with them). With the Claude app the two lists are hidden, since the app chooses for itself.',
     keys: [{ id: 'open', label: 'Open or close the chat', combo: { code: 'KeyM', alt: true, shift: true } }],
     options: [
       { id: 'model', label: 'Model', type: 'select', default: ASST_MODELS[0][0], choices: ASST_MODELS },
+      { id: 'effort', label: 'Effort (how much Claude thinks before answering)', type: 'select', default: 'medium', choices: ASST_EFFORTS },
       {
         id: 'route',
         label: 'How to reach Claude',
@@ -116,6 +123,7 @@
     ],
     start(ctx) {
       asst.ctx = ctx;
+      asstFollow(); // an option changed in the menu (or on a card): the chat in front takes it
       ctx.onKey('open', () => asstToggle());
       if (asst.open) asstOpen(true); // the tool was restarted because an option changed: put the window back as it was
       return () => {
@@ -185,6 +193,10 @@
       (t.opts || (t.opts = {}))[id] = value;
     });
   }
+  // The model and the effort a tab uses: its own choice if it has one Kit offers, otherwise the tool's option.
+  const ASST_PICKS = ['model', 'effort'];
+  const asstOk = (id, v) => ASST_DEF.options.find((o) => o.id === id).choices.some((c) => c[0] === v);
+  const asstUse = (tab, id) => (tab && asstOk(id, tab[id]) ? tab[id] : asstOpt(id));
   const asstModelName = (id) => (ASST_MODELS.find((m) => m[0] === id) || ASST_MODELS[0])[1].replace(/ \(.*$/, '');
   const asstByKey = () => asstOpt('route') === 'key';
 
@@ -1130,7 +1142,7 @@
       const before = text;
       run.onText = (t) => run.show(before + t);
       const messages = text ? asstCarryOn(payload.messages, text) : payload.messages;
-      const res = await asstApi({ model: asstOpt('model'), system: payload.system, messages }, asstKey(), run);
+      const res = await asstApi({ model: payload.model || asstOpt('model'), system: payload.system, messages, output_config: { effort: payload.effort || asstOpt('effort') } }, asstKey(), run);
       tokens += res.tokens || 0;
       if (!res.ok) {
         text = before + (res.partial || '');
@@ -1686,6 +1698,11 @@
     'a.b.acc{color:var(--acc-ink)}',
     '.asst-link{align-self:flex-start;color:var(--mute);font-size:12px;text-decoration:underline;text-underline-offset:2px;cursor:pointer}',
     '.asst-link:hover{color:var(--fg)}',
+    '.asst-under{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}',
+    '.asst-picks{display:flex;gap:4px;margin-left:auto}',
+    '.asst-picks[hidden]{display:none}',
+    '.pickr.asst-pick{padding:1px 2px;font-size:11px;color:var(--mute);max-width:110px}',
+    '.pickr.asst-pick:hover,.pickr.asst-pick:focus-visible{color:var(--fg)}',
     '.asst-chatlist{display:flex;flex-direction:column;gap:4px}',
     '.asst-chat{display:flex;align-items:center;gap:4px;border-radius:9px}',
     '.asst-chat.here{background:rgba(79,209,197,.12)}',
@@ -1793,6 +1810,14 @@
       },
       'What gets sent'
     );
+    // The model and effort of the chat in front, small, on the line under the message box (hidden for the Claude app).
+    el.model = asstSelect(ASST_MODELS.map((m) => [m[0], asstModelName(m[0])]), asstUse(asst.tab, 'model'), (v) => asstPick('model', v), 'Model: which Claude answers in this chat');
+    el.effort = asstSelect(ASST_EFFORTS.map((e) => [e[0], e[0][0].toUpperCase() + e[0].slice(1) + ' effort']), asstUse(asst.tab, 'effort'), (v) => asstPick('effort', v), 'Effort: how much Claude thinks before answering. Low is faster and cheaper, high is slower and more careful.');
+    el.model.classList.add('asst-pick');
+    el.effort.classList.add('asst-pick');
+    el.model.setAttribute('aria-label', 'Model');
+    el.effort.setAttribute('aria-label', 'Effort');
+    el.picks = h('span', { class: 'asst-picks' }, el.model, el.effort);
     el.route = h('span', { class: 'asst-route' });
     el.head = h(
       'div',
@@ -1825,7 +1850,7 @@
           h('span', { class: 'grow' }),
           el.send
         ),
-        el.sentBtn,
+        h('div', { class: 'asst-under' }, el.sentBtn, el.picks),
         el.sent
       ),
       el.drop
@@ -1866,6 +1891,55 @@
   }
   const asstToggle = () => (asst.open ? asstClose() : asstOpen());
 
+  /* ---- the model and the effort (since 1.31.0) ----
+     Two small lists under the message box choose them for the chat in front. Each tab keeps its own choice (saved
+     with its chat), and the options always hold the choice of the chat in front (asstMirror), so the menu shows
+     it and a new tab starts with it. The other way round: when the option is changed in the menu (or on a card), the tool restarts
+     and the chat in front takes the new value. */
+  function asstPick(id, value) {
+    if (!asstOk(id, value)) return;
+    const tab = asst.tab;
+    if (tab) {
+      tab[id] = value;
+      asstKeepPick(tab);
+    }
+    asstMirror(tab);
+    asstFoot();
+  }
+  // The tool's Model and Effort options take the choice of the chat in front (nothing is written when they match).
+  function asstMirror(tab) {
+    if (!asst.ctx || !tab) return;
+    const want = { model: asstUse(tab, 'model'), effort: asstUse(tab, 'effort') };
+    if (ASST_PICKS.some((k) => asstOpt(k) !== want[k]))
+      changeSettings((st) => {
+        const t = toolSlot(st, ASST_DEF.id);
+        Object.assign(t.opts || (t.opts = {}), want);
+      });
+    asst.seen = want; // so this is not taken for a change made in the menu
+  }
+  // Saves a tab's choice with its chat, once the chat has been saved (its first message saves it otherwise).
+  function asstKeepPick(tab) {
+    if (!asstChats().chats.some((c) => c.id === tab.id)) return;
+    asstChangeChats((s) => {
+      const chat = s.chats.find((c) => c.id === tab.id);
+      if (chat) for (const k of ASST_PICKS) if (asstOk(k, tab[k])) chat[k] = tab[k];
+    });
+  }
+  // Called whenever the tool starts: an option that differs from the one seen last was changed in the menu.
+  function asstFollow() {
+    const now = { model: asstOpt('model'), effort: asstOpt('effort') };
+    const was = asst.seen;
+    asst.seen = now;
+    if (!was || !asst.tab) return;
+    let changed = false;
+    for (const k of ASST_PICKS) {
+      if (now[k] === was[k] || asst.tab[k] === now[k]) continue;
+      asst.tab[k] = now[k];
+      changed = true;
+    }
+    if (changed) asstKeepPick(asst.tab);
+  }
+
   /* ---- setting up: the key, the model, or no key at all ---- */
   function asstStatus(text, look) {
     if (!asst.el.status) return;
@@ -1898,11 +1972,8 @@
         { class: 'asst-row' },
         asstSelect(
           ASST_MODELS,
-          asstOpt('model'),
-          (v) => {
-            asstSetOpt('model', v);
-            asstFoot();
-          },
+          asstUse(asst.tab, 'model'),
+          (v) => asstPick('model', v),
           'Which Claude model answers'
         ),
         h('span', { class: 'grow' }),
@@ -2107,7 +2178,10 @@
       );
     }
     el.send.textContent = asst.tab.busy ? 'Stop' : asstByKey() ? 'Send' : 'Write the request';
-    el.route.textContent = asstByKey() ? (asstKey() ? asstModelName(asstOpt('model')) : 'Not set up yet') : 'Claude app';
+    el.route.textContent = asstByKey() ? (asstKey() ? asstModelName(asstUse(asst.tab, 'model')) : 'Not set up yet') : 'Claude app';
+    el.picks.hidden = !asstByKey(); // the Claude app chooses its model and effort for itself
+    el.model.value = asstUse(asst.tab, 'model');
+    el.effort.value = asstUse(asst.tab, 'effort');
     el.sentBtn.textContent = el.sent.hidden ? 'What gets sent' : 'Hide what gets sent';
     if (!el.sent.hidden) el.sent.textContent = asstPreview();
   }
@@ -2345,7 +2419,9 @@
       for (const i of c.items) {
         if (i && (i.role === 'user' || i.role === 'assistant') && typeof i.text === 'string' && i.text) items.push(Object.assign({ role: i.role, text: i.text.slice(0, ASST_ITEM_MAX), at: asstNum(i.at) }, i.stopped === true ? { stopped: true } : null, asstNames(i.role === 'user' ? i.files : null)));
       }
-      out.chats.push({ id: c.id, title: asstTitle(typeof c.title === 'string' ? c.title : ''), at: asstNum(c.at), updated: asstNum(c.updated), site: asstOkSite(c.site) && c.site !== '*' ? c.site : '', items });
+      const chat = { id: c.id, title: asstTitle(typeof c.title === 'string' ? c.title : ''), at: asstNum(c.at), updated: asstNum(c.updated), site: asstOkSite(c.site) && c.site !== '*' ? c.site : '', items };
+      for (const k of ASST_PICKS) if (asstOk(k, c[k])) chat[k] = c[k]; // the model and effort chosen for this chat
+      out.chats.push(chat);
     }
     return out;
   }
@@ -2395,6 +2471,7 @@
     if (!asstOkId(id)) return;
     const now = Date.now();
     let before = -1;
+    const tab = asst.tabs.find((t) => t.id === id);
     const store = asstChangeChats((s) => {
       let chat = s.chats.find((c) => c.id === id);
       if (!chat) {
@@ -2405,10 +2482,10 @@
       before = chat.items.length;
       for (const e of entries) chat.items.push(Object.assign({ role: e.role, text: asstWell(String(e.text).slice(0, ASST_ITEM_MAX)), at: now }, e.stopped ? { stopped: true } : null, asstNames(e.files)));
       chat.updated = now;
+      if (tab) for (const k of ASST_PICKS) if (asstOk(k, tab[k])) chat[k] = tab[k];
       asstPutTabs(s);
       if (!s.current) s.current = id;
     });
-    const tab = asst.tabs.find((t) => t.id === id);
     if (!tab) return;
     // What is on screen already shows these messages. If the saved chat holds anything this window has not
     // drawn (or lost its oldest messages to the size limit), it is drawn again from the saved copy next time.
@@ -2441,6 +2518,8 @@
       unread: false, // a reply arrived while another tab was in front
       leftSaid: false, // "its oldest messages were left out" has been said
       gone: false, // the chat was deleted while a reply was on its way: the reply is not saved
+      model: asstOpt('model'), // its own model and effort; a new tab starts with the ones chosen last
+      effort: asstOpt('effort'),
       list: h('div', { class: 'asst-list', 'data-kit-text': '' }), // its text can be selected and copied on every site
       hello: h('div', { class: 'asst-msg hello', text: ASST_HELLO }),
     };
@@ -2490,6 +2569,7 @@
     if (tab.items.length > 200) tab.items.splice(0, tab.items.length - 200);
     tab.drawn = items.length;
     tab.title = chat ? chat.title : '';
+    if (chat) for (const k of ASST_PICKS) if (chat[k]) tab[k] = chat[k]; // as chosen for this chat, here or on another page
     // What goes back to Claude is built from the saved messages (asstPayload sends all of them, up to its size limit).
     const had = tab.history; // files attached on this page are only here, never saved
     let from = 0;
@@ -2521,6 +2601,7 @@
     }
     asst.tab = tab;
     tab.unread = false;
+    asstMirror(tab);
     if (!asst.win) return;
     if (el.list !== tab.list) {
       el.list.replaceWith(tab.list);
@@ -2763,6 +2844,8 @@
     // The files' contents stay in this page's memory only (for follow-up questions), never in the saved chat.
     const turn = files.length ? { role: 'user', content: text, names, files: files.map((f) => ({ name: f.name, kind: f.kind, media: f.media, data: f.data })) } : { role: 'user', content: text };
     const payload = asstPayload(turn, tab);
+    payload.model = asstUse(tab, 'model'); // this tab's own model and effort
+    payload.effort = asstUse(tab, 'effort');
     if (payload.left && !tab.leftSaid) {
       tab.leftSaid = true; // said once per chat
       asstPush({ kind: 'note', text: 'This chat is very long, so its oldest messages were left out of what Claude is sent.' }, tab);

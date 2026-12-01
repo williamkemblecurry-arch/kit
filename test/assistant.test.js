@@ -280,7 +280,7 @@ function routeFor(api, extraPages) {
   await t.wait(40);
   await idle();
   const b1 = lastBody();
-  check('[api] the chat request has the documented shape', lastCall().url === 'https://api.anthropic.com/v1/messages' && J(Object.keys(b1).sort()) === '["max_tokens","messages","model","stream","system"]' && b1.model === 'claude-sonnet-5-5' && b1.max_tokens === 128000 && b1.stream === true && typeof b1.system === 'string' && b1.messages.length === 1 && b1.messages[0].role === 'user' && typeof b1.messages[0].content === 'string', Object.keys(b1));
+  check('[api] the chat request has the documented shape', lastCall().url === 'https://api.anthropic.com/v1/messages' && J(Object.keys(b1).sort()) === '["max_tokens","messages","model","output_config","stream","system"]' && J(b1.output_config) === '{"effort":"medium"}' && b1.model === 'claude-sonnet-5-5' && b1.max_tokens === 128000 && b1.stream === true && typeof b1.system === 'string' && b1.messages.length === 1 && b1.messages[0].role === 'user' && typeof b1.messages[0].content === 'string', Object.keys(b1));
   check('[sent] "What gets sent" showed exactly the text that was then sent', preview === b1.system + '\n\n── from you ──\n' + b1.messages[0].content, { a: preview.length, b: b1.system.length + b1.messages[0].content.length });
   const fixed = b1.system.slice(0, b1.system.indexOf('=== MANUAL ===')) + b1.system.slice(b1.system.indexOf('=== END OF MANUAL ==='));
   check('[prompt] the fixed part is under about 650 words (1.5.0 explains tool settings, updates and code requests; 1.30.0 kit.ask)', fixed.split(/\s+/).length <= 650 && fixed.split(/\s+/).length > 250, fixed.split(/\s+/).length);
@@ -857,7 +857,7 @@ function routeFor(api, extraPages) {
   await t.wait(100);
   check('[handoff] and adding it works the same way', custom().some((s) => s.name === 'Bigger title') && (await ran()).includes('H') && (await ev(() => document.querySelector('h1').style.fontSize)) === '48px');
   await t.expand('claude');
-  await t.choose(t.row('claude').locator('select').nth(2), 'web');
+  await t.choose(t.row('claude').locator('select[title="Hand-off opens"]'), 'web');
   await t.wait(120);
   await t.closeMenu();
   check('[handoff] changing an option in the menu restarts the tool, and the chat stays open with its conversation', (await win.isVisible()) && t.settings().tools.claude.opts.target === 'web' && (await card('.tool').count()) > 3);

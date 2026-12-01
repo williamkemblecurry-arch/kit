@@ -3,6 +3,12 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.31.0 (2026-12-01)
+The Claude chat has two small lists under the message box: Model (Sonnet 5.5, Haiku 5.5, Opus 5.5, Fable 5.2) and Effort
+(Low, Medium, High: how much Claude thinks before answering; low is faster and cheaper, high slower and more careful).
+Each chat tab keeps its own choice, they match the Claude tool's Model and new Effort options in the menu (default
+Medium), and they are hidden when the chat hands off to the Claude app, which chooses for itself.
+
 ## 1.30.0 (2026-12-01)
 Your own tools can now ask Claude with the API key saved in the Claude chat (for example, so the Transcriber can check
 for transcription mistakes). Each tool must first be allowed with the new "May ask Claude" switch in its Settings box, and
