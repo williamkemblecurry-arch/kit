@@ -7,6 +7,7 @@
     'keydown',
     (e) => {
       if (!e.isTrusted) return;
+      if (uiCopyKey(e)) return; // Ctrl+C on text selected in Kit's interface: the browser copies it
       if (uiTyping(e)) evStopNow(e); // typing in one of Kit's boxes: the site does not hear it, whatever comes next
       if (onPickKey(e)) return;
       onKeyDown(e);
@@ -25,6 +26,8 @@
   // The box itself is then told directly (see onUiTyping in CORE 4).
   for (const type of UI_TYPING) window.addEventListener(type, onUiTyping, true);
   for (const type of UI_QUIET) window.addEventListener(type, onUiQuiet, true);
+  // Pressing on, or right-clicking, Kit's text and boxes is not handed to the site (see "Text you can select").
+  for (const type of ['mousedown', 'contextmenu']) window.addEventListener(type, onUiSelect, true);
   window.addEventListener('mousemove', onPickMove, { capture: true, passive: true });
   for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick']) window.addEventListener(type, onPickPointer, true);
   window.addEventListener(

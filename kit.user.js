@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.21.0
+// @version      1.22.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -231,7 +231,16 @@
      ══════════════════════════════════════════════════════════════════════ */
   const IS_TOP = window.top === window.self;
   const HOST = (location.hostname || 'local-file').replace(/^www\./, '');
-  const KIT_VERSION = '1.21.0'; // filled in by build.js from the header (shown in the menu and the manual)
+  // Kit's version, shown in the menu, at the top of Claude's manual and in requests to Claude Code. It is read from
+  // Tampermonkey (GM_info), so it always matches what Tampermonkey shows; build.js fills in the header's number as
+  // a fallback for a script manager without GM_info.
+  const KIT_VERSION = (() => {
+    try {
+      const v = typeof GM_info === 'object' && GM_info && GM_info.script ? GM_info.script.version : null;
+      if (typeof v === 'string' && /^[0-9][0-9A-Za-z.+-]{0,30}$/.test(v)) return v;
+    } catch (_) {}
+    return '1.22.0';
+  })();
   const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
   const MENU_KEYS = [
     { code: 'KeyK', alt: true, shift: true },
@@ -735,6 +744,9 @@
     '.kit-rz.ne,.kit-rz.nw,.kit-rz.se,.kit-rz.sw{width:12px;height:12px}',
     '.kit-rz.ne{top:0;right:0;cursor:nesw-resize}', '.kit-rz.sw{bottom:0;left:0;cursor:nesw-resize}',
     '.kit-rz.nw{top:0;left:0;cursor:nwse-resize}', '.kit-rz.se{bottom:0;right:0;cursor:nwse-resize}',
+    /* text you can select and copy (the chat's messages): see "Text you can select" in CORE 4 */
+    '[data-kit-text],[data-kit-text] *{-webkit-user-select:text;user-select:text;cursor:text}',
+    '[data-kit-text] button,[data-kit-text] button *{-webkit-user-select:none;user-select:none;cursor:pointer}',
     '.root.dragging,.root.dragging *{-webkit-user-select:none!important;user-select:none!important}',
     '.view{position:fixed;inset:0;visibility:hidden;pointer-events:none}',
     /* shared pieces any tool may use */
@@ -812,12 +824,14 @@
   const typingHeard = new WeakMap(); // box -> { event type: [what to do] }
   // Kept from the site in the same way, with nothing for a box to do: text dragged out of one of Kit's boxes or
   // dropped onto one (both events carry that text), and the old events that say "about to copy, cut or paste".
-  const UI_QUIET = ['dragstart', 'drop', 'beforecopy', 'beforecut', 'beforepaste'];
+  // ("selectstart" is how a site says no to selecting text: it hears that a selection is starting and cancels it.)
+  const UI_QUIET = ['dragstart', 'drop', 'beforecopy', 'beforecut', 'beforepaste', 'selectstart'];
   const onUiQuiet = (e) => {
     if (fromUi(e)) evStopNow(e);
   };
   function onUiTyping(e) {
-    if (!fromUi(e)) return; // not Kit's
+    // Not Kit's, unless it is a copy of text selected in Kit's interface (the browser may say it happened on the page).
+    if (!fromUi(e) && !(e.type === 'copy' && uiSelText())) return;
     // Kept from the site whether or not the browser calls it real: Chrome marks the end of text put together with an
     // input method (compositionend, which carries that text) as not real. Only real ones are acted on below.
     evStopNow(e);
@@ -833,6 +847,56 @@
         console.error('[Kit] a box could not take what was typed:', err);
       }
     }
+  }
+
+  /* ---- Text you can select (since 1.22.0) ----
+     Some sites (Google Docs, for one) listen at the very top of the page for presses of the mouse, right-clicks
+     and Ctrl+C, and say no to them, so that their own editor gets its way. Seen from the page, all of Kit's
+     interface is one element, so Kit's text and boxes were caught by that too: nothing in the chat could be
+     selected, copied or pasted. Kit hears these events first (its listeners are put in place before the site's,
+     see BOOT) and, when they land on text you can select or in one of Kit's boxes, stops them there, without
+     saying no itself: the site never hears them and the browser simply selects, copies, pastes or shows its menu.
+     Text you can select is marked data-kit-text (the chat's messages); buttons inside it are not text. */
+  const UI_CONTROL = 'button,a,select,option,label,[role=button],[role=switch],[data-kit-handle],.kit-rz';
+  // The element of Kit's that the mouse is over (seen from the page, every event in here is on <kit-ui> itself).
+  function uiAt(e) {
+    if (!ui.shadow || typeof ui.shadow.elementFromPoint !== 'function' || !(e.clientX || e.clientY)) return null;
+    try {
+      return ui.shadow.elementFromPoint(e.clientX, e.clientY);
+    } catch (_) {
+      return null;
+    }
+  }
+  // Is this press of the mouse on text you can select, or in one of Kit's boxes?
+  function uiTextAt(e) {
+    const el = uiAt(e);
+    if (!el || el.nodeType !== 1) return false;
+    if (/^(INPUT|TEXTAREA)$/.test(el.tagName) || el.isContentEditable) return true;
+    return !!el.closest('[data-kit-text]') && !el.closest(UI_CONTROL);
+  }
+  // The text selected inside Kit's interface right now ('' if none, or if the selection is on the page).
+  function uiSelText() {
+    if (!ui.shadow) return '';
+    try {
+      const s = typeof ui.shadow.getSelection === 'function' ? ui.shadow.getSelection() : document.getSelection();
+      if (!s || s.isCollapsed || !s.anchorNode || !ui.shadow.contains(s.anchorNode)) return '';
+      return String(s);
+    } catch (_) {
+      return '';
+    }
+  }
+  // A press of the mouse or a right-click on Kit's text or in one of its boxes: the site does not hear it.
+  function onUiSelect(e) {
+    if (!e.isTrusted || !fromUi(e)) return;
+    if (uiTextAt(e) || (e.type === 'contextmenu' && !(e.clientX || e.clientY) && uiActive())) evStopNow(e);
+  }
+  // Ctrl+C (Cmd+C on a Mac) while text in Kit's interface is selected: the site does not hear it, so it cannot
+  // stop the browser from copying. (In Kit's boxes this is already so: see onKeyDown.) Returns true if it was.
+  function uiCopyKey(e) {
+    if (e.code !== 'KeyC' || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey) || uiTyping(e) || !uiSelText()) return false;
+    evStopNow(e);
+    held.add(e.code); // and its key-up too
+    return true;
   }
 
   function h(tag, props, ...kids) {
@@ -930,7 +994,7 @@
     for (const t of ['click', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'wheel', 'contextmenu', 'input', 'change']) ui.shadow.addEventListener(t, evStop);
     ui.shadow.addEventListener('mousedown', (e) => {
       const t = e.target;
-      if (!/^(INPUT|TEXTAREA|SELECT|OPTION)$/.test((t && t.tagName) || '') && !(t && t.isContentEditable)) evPrevent(e);
+      if (!/^(INPUT|TEXTAREA|SELECT|OPTION)$/.test((t && t.tagName) || '') && !(t && t.isContentEditable) && !(t && t.closest && t.closest('[data-kit-text]') && !t.closest(UI_CONTROL))) evPrevent(e);
     });
     // Choosing from one of Kit's lists with the keyboard ends with Enter (see `owed` in CORE 5). The same goes for
     // the browser's color chooser, opened from a color box of Kit's.
@@ -3890,6 +3954,9 @@
     '.asst-msg{padding:8px 10px;border-radius:11px;font-size:12.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}',
     '.asst-msg.me{align-self:flex-end;max-width:90%;background:rgba(79,209,197,.2)}',
     '.asst-msg.claude{background:var(--raise)}',
+    '.asst-copy{float:right;display:inline-flex;align-items:center;gap:3px;margin:-3px -4px 2px 8px;padding:2px 6px;border-radius:6px;font-size:10.5px;line-height:1.4;color:var(--mute);white-space:nowrap}',
+    ".asst-copy::after{content:'Copy'}",
+    '.asst-copy:hover,.asst-copy:focus-visible{background:rgba(255,255,255,.1);color:inherit}',
     '.asst-msg.dim,.asst-msg.note{color:var(--mute)}',
     '.asst-msg.note{padding:2px 4px;font-size:12px}',
     '.asst-msg.err{background:rgba(255,107,107,.16);color:#ffd0d0}',
@@ -3958,7 +4025,7 @@
   function asstBuild() {
     if (asst.win) return;
     const el = asst.el;
-    el.list = h('div', { class: 'asst-list' });
+    el.list = h('div', { class: 'asst-list', 'data-kit-text': '' }); // its text can be selected and copied on every site
     el.hello = h('div', { class: 'asst-msg hello', text: 'Ask how one of your tools works or what its keys are, or describe something new, for example “add a button that copies the page title”.\nClaude is sent your tools\' settings and an outline of this page, never anything you have typed into it. Nothing it suggests happens until you press a button.' });
     el.setup = h('div', { class: 'asst-card setup', hidden: true });
     el.chats = h('div', { class: 'asst-card chats', hidden: true });
@@ -4176,6 +4243,29 @@
     if (old && old.parentNode) old.replaceWith(item.node);
   }
   const asstNote = (text) => h('div', { class: 'asst-msg note', text });
+  // One of Claude's replies, with a small Copy button in its corner that copies the reply's words as they are now.
+  function asstReplyEl(item) {
+    const words = h('span', { class: 'asst-words', text: item.text });
+    const node = h(
+      'div',
+      { class: 'asst-msg claude' },
+      h('button', {
+        class: 'asst-copy',
+        type: 'button',
+        title: 'Copy this reply',
+        'aria-label': 'Copy this reply',
+        onclick: () => copy(item.text || '').then((ok) => toast(ok ? 'Reply copied' : 'Could not copy the reply')),
+      }, icon(I.copy, 11)), // its word "Copy" is drawn by the stylesheet, so it is never part of the reply's text
+      words
+    );
+    node._words = words;
+    return node;
+  }
+  // Puts new words in a reply that is still arriving (the Copy button stays).
+  function asstSetWords(item, text) {
+    if (item.node && item.node._words) item.node._words.textContent = text;
+    else if (item.node) item.node.textContent = text;
+  }
 
   function asstMake(item) {
     if (item.old && ASST_LIVE.includes(item.kind)) return asstOldCard(item);
@@ -4183,7 +4273,7 @@
       case 'user':
         return h('div', { class: 'asst-msg me', text: item.text });
       case 'claude':
-        return h('div', { class: 'asst-msg claude', text: item.text });
+        return asstReplyEl(item);
       case 'thinking':
         return h('div', { class: 'asst-msg claude dim', text: item.text || 'Thinking…' });
       case 'tokens':
@@ -4543,7 +4633,7 @@
       const body = asst.el.body;
       const atEnd = !body || body.scrollHeight - body.scrollTop - body.clientHeight < 40;
       bubble.text = sofar;
-      if (asst.items.includes(bubble)) bubble.node.textContent = sofar;
+      if (asst.items.includes(bubble)) asstSetWords(bubble, sofar);
       else {
         asstDrop(thinking);
         asstPush(bubble);
@@ -4596,7 +4686,7 @@
   // Leaves an unfinished reply on screen as plain words, marked "Stopped" when you stopped it.
   function asstStopped(bubble, said) {
     bubble.text = said;
-    if (asst.items.includes(bubble)) bubble.node.textContent = said;
+    if (asst.items.includes(bubble)) asstSetWords(bubble, said);
     else asstPush(bubble);
   }
   // The Stop button: ends the reply that is arriving and keeps what has arrived.
@@ -14726,6 +14816,7 @@
     'keydown',
     (e) => {
       if (!e.isTrusted) return;
+      if (uiCopyKey(e)) return; // Ctrl+C on text selected in Kit's interface: the browser copies it
       if (uiTyping(e)) evStopNow(e); // typing in one of Kit's boxes: the site does not hear it, whatever comes next
       if (onPickKey(e)) return;
       onKeyDown(e);
@@ -14744,6 +14835,8 @@
   // The box itself is then told directly (see onUiTyping in CORE 4).
   for (const type of UI_TYPING) window.addEventListener(type, onUiTyping, true);
   for (const type of UI_QUIET) window.addEventListener(type, onUiQuiet, true);
+  // Pressing on, or right-clicking, Kit's text and boxes is not handed to the site (see "Text you can select").
+  for (const type of ['mousedown', 'contextmenu']) window.addEventListener(type, onUiSelect, true);
   window.addEventListener('mousemove', onPickMove, { capture: true, passive: true });
   for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick']) window.addEventListener(type, onPickPointer, true);
   window.addEventListener(

@@ -1493,6 +1493,9 @@
     '.asst-msg{padding:8px 10px;border-radius:11px;font-size:12.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}',
     '.asst-msg.me{align-self:flex-end;max-width:90%;background:rgba(79,209,197,.2)}',
     '.asst-msg.claude{background:var(--raise)}',
+    '.asst-copy{float:right;display:inline-flex;align-items:center;gap:3px;margin:-3px -4px 2px 8px;padding:2px 6px;border-radius:6px;font-size:10.5px;line-height:1.4;color:var(--mute);white-space:nowrap}',
+    ".asst-copy::after{content:'Copy'}",
+    '.asst-copy:hover,.asst-copy:focus-visible{background:rgba(255,255,255,.1);color:inherit}',
     '.asst-msg.dim,.asst-msg.note{color:var(--mute)}',
     '.asst-msg.note{padding:2px 4px;font-size:12px}',
     '.asst-msg.err{background:rgba(255,107,107,.16);color:#ffd0d0}',
@@ -1561,7 +1564,7 @@
   function asstBuild() {
     if (asst.win) return;
     const el = asst.el;
-    el.list = h('div', { class: 'asst-list' });
+    el.list = h('div', { class: 'asst-list', 'data-kit-text': '' }); // its text can be selected and copied on every site
     el.hello = h('div', { class: 'asst-msg hello', text: 'Ask how one of your tools works or what its keys are, or describe something new, for example “add a button that copies the page title”.\nClaude is sent your tools\' settings and an outline of this page, never anything you have typed into it. Nothing it suggests happens until you press a button.' });
     el.setup = h('div', { class: 'asst-card setup', hidden: true });
     el.chats = h('div', { class: 'asst-card chats', hidden: true });
@@ -1779,6 +1782,29 @@
     if (old && old.parentNode) old.replaceWith(item.node);
   }
   const asstNote = (text) => h('div', { class: 'asst-msg note', text });
+  // One of Claude's replies, with a small Copy button in its corner that copies the reply's words as they are now.
+  function asstReplyEl(item) {
+    const words = h('span', { class: 'asst-words', text: item.text });
+    const node = h(
+      'div',
+      { class: 'asst-msg claude' },
+      h('button', {
+        class: 'asst-copy',
+        type: 'button',
+        title: 'Copy this reply',
+        'aria-label': 'Copy this reply',
+        onclick: () => copy(item.text || '').then((ok) => toast(ok ? 'Reply copied' : 'Could not copy the reply')),
+      }, icon(I.copy, 11)), // its word "Copy" is drawn by the stylesheet, so it is never part of the reply's text
+      words
+    );
+    node._words = words;
+    return node;
+  }
+  // Puts new words in a reply that is still arriving (the Copy button stays).
+  function asstSetWords(item, text) {
+    if (item.node && item.node._words) item.node._words.textContent = text;
+    else if (item.node) item.node.textContent = text;
+  }
 
   function asstMake(item) {
     if (item.old && ASST_LIVE.includes(item.kind)) return asstOldCard(item);
@@ -1786,7 +1812,7 @@
       case 'user':
         return h('div', { class: 'asst-msg me', text: item.text });
       case 'claude':
-        return h('div', { class: 'asst-msg claude', text: item.text });
+        return asstReplyEl(item);
       case 'thinking':
         return h('div', { class: 'asst-msg claude dim', text: item.text || 'Thinking…' });
       case 'tokens':
@@ -2146,7 +2172,7 @@
       const body = asst.el.body;
       const atEnd = !body || body.scrollHeight - body.scrollTop - body.clientHeight < 40;
       bubble.text = sofar;
-      if (asst.items.includes(bubble)) bubble.node.textContent = sofar;
+      if (asst.items.includes(bubble)) asstSetWords(bubble, sofar);
       else {
         asstDrop(thinking);
         asstPush(bubble);
@@ -2199,7 +2225,7 @@
   // Leaves an unfinished reply on screen as plain words, marked "Stopped" when you stopped it.
   function asstStopped(bubble, said) {
     bubble.text = said;
-    if (asst.items.includes(bubble)) bubble.node.textContent = said;
+    if (asst.items.includes(bubble)) asstSetWords(bubble, said);
     else asstPush(bubble);
   }
   // The Stop button: ends the reply that is arriving and keeps what has arrived.
