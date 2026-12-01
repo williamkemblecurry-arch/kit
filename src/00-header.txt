@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.17.0
+// @version      1.18.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -117,6 +117,10 @@
   GRAB ALL FILES  (Alt+Shift+G)
   Press the shortcut for a list of every document the page links to, tick the ones you want and press Save; on a Canvas
   course page it can also ask Canvas, with the login you already have and on that same site only, for every file in the course.
+
+  DUE SOON  (Alt+Shift+D)
+  While you are on your Canvas site Kit asks Canvas, with your login and on that site only, what is due in all your
+  courses, and the shortcut shows that list (overdue, today, tomorrow, the next 7 days, later) on any site.
 
   HIGHLIGHTER  (Alt+Shift+Y)
   Select text and press the shortcut, or click the small bubble that appears, to highlight it in one of four colours
