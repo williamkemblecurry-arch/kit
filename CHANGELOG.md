@@ -3,6 +3,11 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.27.0 (2026-12-01)
+The Claude chat has tabs along the top, like a web browser, so several chats can be open at once: + starts a new one,
+× closes a tab (the chat stays saved under Chats), and a reply keeps arriving in a tab behind, which shows a dot until
+you look. Each tab keeps its scroll position and anything typed but not sent, and the open tabs come back after a reload.
+
 ## 1.26.0 (2026-12-01)
 Menu settings has a "Tool view" choice: a list as before, a grid of small tiles, or a gallery of larger cards with
 each tool's description. It also has a Colours part where you can pick any colour for the background, text, accent

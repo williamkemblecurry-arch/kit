@@ -53,9 +53,9 @@
     ctx: null, // the Claude tool's ctx while it is running in this window, otherwise null
     open: false,
     setup: false,
-    busy: false,
-    items: [], // what the chat shows, oldest first
-    history: [], // the conversation as it is sent back to Claude: [{ role, content }]
+    tabs: [], // the chats open in tabs, in the order of their tabs (see "tabs"); each holds its own conversation
+    tab: null, // the tab in front
+    tabsRead: false, // the open tabs have been read from the saved chats on this page
     picked: null, // the element you pointed at: { html, label }
     win: null,
     el: {},
@@ -72,10 +72,7 @@
     codeOpen: new Set(),
     drafts: new Map(), // code you are editing but have not saved
     world: null, // 'apart', 'page' or '' once asstWorld has found out; null before
-    chatId: '', // the saved chat on screen (see "saved chats")
-    drawn: -1, // how many of its saved messages are on screen; -1 means draw it all again
     chatsOn: false, // the list of saved chats is showing
-    loadLater: false, // another tab changed the chats while an answer was on its way
     trimSaid: false, // "the oldest chats were deleted" has been said on this page
   };
 
@@ -83,7 +80,7 @@
     id: 'claude',
     name: 'Claude',
     blurb: 'Chat with Claude about this page and your tools. It can make new tools for you.',
-    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived.',
+    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. Several chats can be open at once in tabs along the top: + starts a new one, × closes a tab (the chat stays saved), and a reply keeps arriving in a tab that is not in front, which shows a dot until you look. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived.',
     keys: [{ id: 'open', label: 'Open or close the chat', combo: { code: 'KeyM', alt: true, shift: true } }],
     options: [
       { id: 'model', label: 'Model', type: 'select', default: ASST_MODELS[0][0], choices: ASST_MODELS },
@@ -456,7 +453,7 @@
     const ids = Array.from(asst.errNew);
     asst.errNew.clear();
     renderMenu();
-    for (const card of asst.items) if (card.kind === 'tool' && ids.includes(card.trialId)) asstRedraw(card);
+    for (const tab of asst.tabs) for (const card of tab.items) if (card.kind === 'tool' && ids.includes(card.trialId)) asstRedraw(card);
   }
 
   // The plain way to add a script tag, for script managers that have no GM_addElement. Returns the tag, or null.
@@ -864,8 +861,8 @@
   // and the whole chat. Only when the chat grows past about 400,000 characters are its oldest turns left out
   // (`left` then says so). The page context rides along with the first of your turns.
   const ASST_SEND_MAX = 400000;
-  function asstPayload(draft) {
-    const all = asst.history.concat(draft ? [{ role: 'user', content: draft }] : []).filter((t) => t.content);
+  function asstPayload(draft, tab) {
+    const all = (tab || asst.tab).history.concat(draft ? [{ role: 'user', content: draft }] : []).filter((t) => t.content);
     let from = all.length;
     let size = 0;
     while (from > 0 && size + all[from - 1].content.length <= ASST_SEND_MAX) size += all[--from].content.length;
@@ -1545,6 +1542,19 @@
     '.asst-chat-open:hover{background:rgba(255,255,255,.06)}',
     '.asst-chat-title{max-width:100%;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.asst-chat-when{max-width:100%;font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    /* the row of tabs: one per open chat, like a web browser's; it scrolls sideways when they do not all fit */
+    '.asst-tabs{flex:none;display:flex;align-items:flex-end;gap:2px;padding:5px 6px 0;border-bottom:1px solid var(--line);overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;scrollbar-width:thin}',
+    '.asst-tab{flex:none;position:relative;display:flex;align-items:center;max-width:150px;min-width:64px;border-radius:8px 8px 0 0;color:var(--mute);font-size:11.5px}',
+    '.asst-tab:hover{background:rgba(255,255,255,.05);color:var(--fg)}',
+    '.asst-tab.on{background:var(--raise);color:var(--fg);box-shadow:inset 0 2px 0 var(--acc)}',
+    '.asst-tab-name{flex:1;min-width:0;display:flex;align-items:center;gap:5px;padding:6px 2px 6px 9px;text-align:left;cursor:pointer}',
+    '.asst-tab-text{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.asst-tab.on .asst-tab-text{font-weight:650}',
+    '.asst-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--acc)}',
+    '.asst-tab-x{flex:none;display:grid;place-items:center;width:20px;height:20px;margin-right:3px;border-radius:5px;opacity:.65;cursor:pointer}',
+    '.asst-tab-x:hover,.asst-tab-x:focus-visible{opacity:1;background:rgba(255,255,255,.12)}',
+    '.asst-tab-new{flex:none;position:sticky;right:0;display:grid;place-items:center;width:26px;height:26px;margin:0 0 2px 2px;border-radius:7px;background:var(--bg);color:var(--mute);cursor:pointer}',
+    '.asst-tab-new:hover{color:var(--fg);background:var(--raise)}',
     '.asst-chips{display:flex;min-width:0}',
     '.asst-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;min-width:0;padding:2px 2px 2px 9px;border-radius:999px;background:rgba(79,209,197,.2);font-size:11.5px}',
     '.asst-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
@@ -1574,8 +1584,9 @@
   function asstBuild() {
     if (asst.win) return;
     const el = asst.el;
-    el.list = h('div', { class: 'asst-list', 'data-kit-text': '' }); // its text can be selected and copied on every site
-    el.hello = h('div', { class: 'asst-msg hello', text: 'Ask how one of your tools works or what its keys are, or describe something new, for example “add a button that copies the page title”.\nClaude is sent your tools\' settings and an outline of this page, never anything you have typed into it. Nothing it suggests happens until you press a button.' });
+    asstReadTabs();
+    el.list = asst.tab.list; // the conversation of the tab in front; the other tabs keep theirs aside (see "tabs")
+    el.tabs = h('div', { class: 'asst-tabs', role: 'tablist', 'aria-label': 'Open chats' });
     el.setup = h('div', { class: 'asst-card setup', hidden: true });
     el.chats = h('div', { class: 'asst-card chats', hidden: true });
     el.body = h('div', { class: 'asst-body' }, el.setup, el.chats, el.list);
@@ -1588,7 +1599,7 @@
       clearTimeout(asst.sentTimer);
       asst.sentTimer = setTimeout(() => asstFoot(), 300);
     };
-    el.send = h('button', { class: 'b acc', type: 'button', onclick: () => (asst.busy ? asstStop() : asstSend()) }, 'Send'); // Stop while a reply is arriving
+    el.send = h('button', { class: 'b acc', type: 'button', onclick: () => (asst.tab.busy ? asstStop(asst.tab) : asstSend()) }, 'Send'); // Stop while a reply is arriving
     el.sent = h('div', { class: 'asst-sent', hidden: true });
     el.sentBtn = h(
       'button',
@@ -1618,6 +1629,7 @@
       'div',
       { class: 'asst-win card', hidden: true },
       el.head,
+      el.tabs,
       el.body,
       h(
         'div',
@@ -1630,6 +1642,7 @@
       )
     );
     asst.place = uiWindow(asst.win, { id: 'chat', handle: el.head, min: { w: 280, h: 220 } });
+    asstDrawTabs();
   }
 
   function asstOpen(quiet) {
@@ -1642,7 +1655,11 @@
     asst.place.apply();
     if (!asst.escOff) asst.escOff = asst.ctx.onEsc(() => asstClose());
     if (asstByKey() && !asstKey() && !asst.setup) asstShowSetup(true); // first use: the key goes in here
-    asstLoadChat(); // the conversation follows you from page to page and from site to site
+    // The open tabs follow you from page to page and from site to site; anything said in them elsewhere is added.
+    const store = asstChats();
+    for (const tab of asst.tabs) asstLoadTab(tab, store);
+    asst.tab.scroll = -1; // opening the chat shows the end of the conversation in front
+    asstFront(asst.tab);
     if (asst.chatsOn) asstDrawChats();
     asstFoot();
     if (!quiet) (asst.setup && asst.el.key ? asst.el.key : asst.el.input).focus();
@@ -1756,14 +1773,16 @@
   }
 
   /* ---- the list of messages and cards ---- */
-  // Makes the list on screen match asst.items, moving as little as possible so a box you are typing in stays put.
-  function asstSync() {
-    const list = asst.el.list;
-    if (!list) return;
-    if (!asst.items.length) return list.replaceChildren(asst.el.hello);
-    if (asst.el.hello.parentNode) asst.el.hello.remove();
+  // Makes a tab's list match its items, moving as little as possible so a box you are typing in stays put.
+  // Every tab has a list of its own; only the one in front is in the window (see "tabs").
+  function asstSync(tab) {
+    tab = tab || asst.tab;
+    if (!tab) return;
+    const list = tab.list;
+    if (!tab.items.length) return list.replaceChildren(tab.hello);
+    if (tab.hello.parentNode) tab.hello.remove();
     let at = list.firstChild;
-    for (const item of asst.items) {
+    for (const item of tab.items) {
       if (!item.node) item.node = asstMake(item);
       if (item.node === at) at = at.nextSibling;
       else list.insertBefore(item.node, at);
@@ -1774,16 +1793,18 @@
       at = next;
     }
   }
-  function asstPush(item) {
-    asst.items.push(item);
-    if (asst.items.length > 200) asst.items.splice(0, asst.items.length - 200);
-    asstSync();
-    if (asst.el.body) asst.el.body.scrollTop = asst.el.body.scrollHeight;
+  function asstPush(item, tab) {
+    tab = tab || asst.tab;
+    tab.items.push(item);
+    if (tab.items.length > 200) tab.items.splice(0, tab.items.length - 200);
+    asstSync(tab);
+    if (tab === asst.tab && asst.el.body) asst.el.body.scrollTop = asst.el.body.scrollHeight;
   }
-  function asstDrop(item) {
-    const i = asst.items.indexOf(item);
-    if (i >= 0) asst.items.splice(i, 1);
-    asstSync();
+  function asstDrop(item, tab) {
+    tab = tab || asst.tab;
+    const i = tab.items.indexOf(item);
+    if (i >= 0) tab.items.splice(i, 1);
+    asstSync(tab);
   }
   // Redraws one card in place, after its state changed.
   function asstRedraw(item) {
@@ -1877,7 +1898,7 @@
         )
       );
     }
-    el.send.textContent = asst.busy ? 'Stop' : asstByKey() ? 'Send' : 'Write the request';
+    el.send.textContent = asst.tab.busy ? 'Stop' : asstByKey() ? 'Send' : 'Write the request';
     el.route.textContent = asstByKey() ? (asstKey() ? asstModelName(asstOpt('model')) : 'Not set up yet') : 'Claude app';
     el.sentBtn.textContent = el.sent.hidden ? 'What gets sent' : 'Hide what gets sent';
     if (!el.sent.hidden) el.sent.textContent = asstPreview();
@@ -1893,15 +1914,17 @@
 
   /* ---- saved chats ---- */
   // Every conversation is kept in its own saved value, "kit:chats", in Tampermonkey on this computer:
-  //   { current: id, chats: [ { id, title, at, updated, site, items: [ { role: 'user' | 'assistant', text, at } ] } ] }
+  //   { current: id, open: [ id, … ], chats: [ { id, title, at, updated, site, items: [ { role: 'user' | 'assistant', text, at } ] } ] }
   // Only what you typed and what Claude answered is kept (or the answer you pasted back from the Claude app).
   // The page outline, the thing you pointed at and Kit's instructions are added only on the way out, every
   // time, and are never saved here. The key is never part of a message, so it is never in a chat either.
-  // "current" is the chat that follows you: open the chat on another page or site and it is the one shown.
+  // "open" lists the chats open in tabs and "current" the tab in front (since 1.27.0; before, "current" alone was the
+  // one chat shown). They follow you: open the chat on another page or site, or after a reload, and the same tabs are there.
   const ASST_CHATS_STORE = 'kit:chats';
   const ASST_CHATS_MAX = 100; // chats kept at most
   const ASST_CHATS_SIZE = 1500000; // about 1.5 MB of saved text in all
   const ASST_ITEM_MAX = 200000; // characters in one message
+  const ASST_TABS_MAX = 20; // tabs open at once
   const ASST_LIVE = ['tool', 'change', 'hide', 'word', 'update']; // cards with buttons that do something
   const asstNum = (n) => (typeof n === 'number' && n > 0 && n < 1e14 ? n : 0);
   const asstSize = (v) => safeApply(safeStringify, undefined, [v]).length;
@@ -1911,9 +1934,10 @@
   // The saved chats, read fresh and checked: only these fields, only messages from you or from Claude.
   function asstChats() {
     const raw = readJson(ASST_CHATS_STORE, null);
-    const out = { current: null, chats: [] };
+    const out = { current: null, open: [], chats: [] };
     if (!raw || typeof raw !== 'object') return out;
     if (asstOkId(raw.current)) out.current = raw.current;
+    for (const id of Array.isArray(raw.open) ? raw.open : []) if (asstOkId(id) && !out.open.includes(id) && out.open.length < ASST_TABS_MAX) out.open.push(id);
     for (const c of Array.isArray(raw.chats) ? raw.chats : []) {
       if (!c || typeof c !== 'object' || !asstOkId(c.id) || !Array.isArray(c.items) || out.chats.some((x) => x.id === c.id)) continue;
       const items = [];
@@ -1937,17 +1961,21 @@
     return store;
   }
 
-  // At most 100 chats and about 1.5 MB. The chats used longest ago go first, the one you are in last of all
-  // (and then only its oldest messages). Says whether anything had to go.
+  // At most 100 chats and about 1.5 MB. The chats used longest ago go first, chats open in tabs only when no other
+  // is left, and the one in front last of all (and then only its oldest messages). Says whether anything had to go.
   function asstFitChats(store) {
     const list = store.chats;
     const sizes = new Map(list.map((c) => [c, asstSize(c) + 1]));
-    let total = asstSize({ current: store.current, chats: [] });
+    let total = asstSize({ current: store.current, open: store.open, chats: [] });
     for (const n of sizes.values()) total += n;
     let cut = false;
-    while (list.length > ASST_CHATS_MAX || total > ASST_CHATS_SIZE) {
+    const oldestOf = (ok) => {
       let oldest = null;
-      for (const c of list) if (c.id !== store.current && (!oldest || c.updated < oldest.updated)) oldest = c;
+      for (const c of list) if (c.id !== store.current && ok(c) && (!oldest || c.updated < oldest.updated)) oldest = c;
+      return oldest;
+    };
+    while (list.length > ASST_CHATS_MAX || total > ASST_CHATS_SIZE) {
+      const oldest = oldestOf((c) => !store.open.includes(c.id)) || oldestOf(() => true);
       if (!oldest) break;
       list.splice(list.indexOf(oldest), 1);
       total -= sizes.get(oldest);
@@ -1961,7 +1989,7 @@
     return cut;
   }
 
-  // Adds what was said to a chat (making the chat if it is new), which then becomes the one that follows you.
+  // Adds what was said to a chat (making the chat if it is new). The tabs open on this page are saved with it.
   function asstRecord(id, entries) {
     if (!asstOkId(id)) return;
     const now = Date.now();
@@ -1976,41 +2004,179 @@
       before = chat.items.length;
       for (const e of entries) chat.items.push(Object.assign({ role: e.role, text: asstWell(String(e.text).slice(0, ASST_ITEM_MAX)), at: now }, e.stopped ? { stopped: true } : null));
       chat.updated = now;
-      s.current = id;
+      asstPutTabs(s);
+      if (!s.current) s.current = id;
     });
-    if (asst.chatId !== id) return;
+    const tab = asst.tabs.find((t) => t.id === id);
+    if (!tab) return;
     // What is on screen already shows these messages. If the saved chat holds anything this window has not
     // drawn (or lost its oldest messages to the size limit), it is drawn again from the saved copy next time.
     const chat = store.chats.find((c) => c.id === id);
-    asst.drawn = before === asst.drawn && chat && chat.items.length === before + entries.length ? chat.items.length : -1;
+    tab.drawn = before === tab.drawn && chat && chat.items.length === before + entries.length ? chat.items.length : -1;
+    if (chat && chat.title !== tab.title) {
+      tab.title = chat.title;
+      asstDrawTabs();
+    }
   }
 
-  // Shows the chat that follows you, as it is saved. What is on screen stays as it is, so cards made on this
-  // page keep working; anything new (from an earlier visit or another tab) is added, with read-only cards.
-  function asstLoadChat() {
-    if (asst.busy) return void (asst.loadLater = true); // after the answer
-    asst.loadLater = false;
+  /* ---- tabs: several chats open at once ---- */
+  // Each tab is one chat with everything of its own: what it shows (its own list, kept aside while another tab is in
+  // front), what goes back to Claude, a reply that may still be arriving, the words typed but not sent, and where it
+  // was scrolled to. A reply keeps arriving in a tab that is not in front, and that tab shows a dot until you look.
+  // Closing a tab only closes it: the chat stays saved and opens again from the Chats button.
+  const ASST_HELLO = 'Ask how one of your tools works or what its keys are, or describe something new, for example “add a button that copies the page title”.\nClaude is sent your tools\' settings and an outline of this page, never anything you have typed into it. Nothing it suggests happens until you press a button.';
+  function asstMakeTab(id) {
+    return {
+      id,
+      title: '',
+      items: [], // what the tab shows, oldest first
+      history: [], // the conversation as it is sent back to Claude: [{ role, content }]
+      drawn: -1, // how many of its saved messages are drawn; -1 means draw it all again
+      busy: false, // a reply is on its way
+      run: null, // that reply's Stop
+      loadLater: false, // another browser tab changed this chat while a reply was on its way
+      draft: '', // typed but not sent, while another tab is in front
+      scroll: -1, // where it was scrolled to; -1 means the end
+      unread: false, // a reply arrived while another tab was in front
+      leftSaid: false, // "its oldest messages were left out" has been said
+      gone: false, // the chat was deleted while a reply was on its way: the reply is not saved
+      list: h('div', { class: 'asst-list', 'data-kit-text': '' }), // its text can be selected and copied on every site
+      hello: h('div', { class: 'asst-msg hello', text: ASST_HELLO }),
+    };
+  }
+  // The first time the chat opens on a page, its tabs are the ones saved (or the one chat that followed you before 1.27.0).
+  function asstReadTabs() {
+    if (asst.tabsRead) return;
+    asst.tabsRead = true;
     const store = asstChats();
-    let id = store.current;
-    if (!id) id = asst.chatId && !store.chats.some((c) => c.id === asst.chatId) ? asst.chatId : asstUid();
-    const chat = store.chats.find((c) => c.id === id);
+    const ids = store.open.slice();
+    if (store.current && !ids.includes(store.current)) ids.push(store.current);
+    if (!ids.length) ids.push(asstUid());
+    asst.tabs = ids.map(asstMakeTab);
+    asst.tab = asst.tabs.find((t) => t.id === store.current) || asst.tabs[0];
+    for (const tab of asst.tabs) asstLoadTab(tab, store);
+  }
+  // Writes this page's tabs into the saved chats (inside asstChangeChats).
+  function asstPutTabs(s) {
+    if (!asst.tabsRead || !asst.tab) return;
+    s.open = asst.tabs.map((t) => t.id);
+    s.current = asst.tab.id;
+  }
+  const asstSaveTabs = () => asstChangeChats(asstPutTabs);
+  const asstTabTitle = (tab) => {
+    if (tab.title) return tab.title;
+    const first = tab.items.find((i) => i.kind === 'user');
+    return first ? asstTitle(first.text) : 'New chat';
+  };
+
+  // Shows a tab's chat as it is saved. What is on screen stays as it is, so cards made on this page keep working;
+  // anything new (from an earlier visit or another browser tab) is added, with read-only cards.
+  function asstLoadTab(tab, store) {
+    if (tab.busy) return void (tab.loadLater = true); // after the answer
+    tab.loadLater = false;
+    const chat = (store || asstChats()).chats.find((c) => c.id === tab.id);
     const items = chat ? chat.items : [];
-    if (id !== asst.chatId || asst.drawn < 0 || items.length < asst.drawn) {
-      asst.chatId = id;
-      asst.items = [];
-      asst.drawn = 0;
+    if (tab.drawn < 0 || items.length < tab.drawn) {
+      tab.items = [];
+      tab.drawn = 0;
     }
-    for (const it of items.slice(asst.drawn)) {
-      if (it.role === 'user') asst.items.push({ kind: 'user', text: it.text });
-      else if (it.stopped) asst.items.push({ kind: 'claude', text: it.text }, { kind: 'note', text: 'Stopped.' }); // never made into cards
-      else for (const p of asstParse(it.text)) asst.items.push(Object.assign(p, { old: true }));
+    const added = items.length > tab.drawn;
+    for (const it of items.slice(tab.drawn)) {
+      if (it.role === 'user') tab.items.push({ kind: 'user', text: it.text });
+      else if (it.stopped) tab.items.push({ kind: 'claude', text: it.text }, { kind: 'note', text: 'Stopped.' }); // never made into cards
+      else for (const p of asstParse(it.text)) tab.items.push(Object.assign(p, { old: true }));
     }
-    if (asst.items.length > 200) asst.items.splice(0, asst.items.length - 200);
-    asst.drawn = items.length;
+    if (tab.items.length > 200) tab.items.splice(0, tab.items.length - 200);
+    tab.drawn = items.length;
+    tab.title = chat ? chat.title : '';
     // What goes back to Claude is built from the saved messages (asstPayload sends all of them, up to its size limit).
-    asst.history = items.map((it) => ({ role: it.role, content: it.text }));
-    asstSync();
-    if (asst.el.body) asst.el.body.scrollTop = asst.el.body.scrollHeight;
+    tab.history = items.map((it) => ({ role: it.role, content: it.text }));
+    asstSync(tab);
+    if (added && tab === asst.tab && asst.el.body) asst.el.body.scrollTop = asst.el.body.scrollHeight;
+  }
+
+  // Puts a tab in front: its conversation, its unsent words and its scroll position come back as they were.
+  function asstFront(tab) {
+    const el = asst.el;
+    const old = asst.tab;
+    if (asst.win && old && old !== tab) {
+      old.draft = el.input.value;
+      old.scroll = el.body.scrollTop;
+      el.input.value = tab.draft;
+    }
+    asst.tab = tab;
+    tab.unread = false;
+    if (!asst.win) return;
+    if (el.list !== tab.list) {
+      el.list.replaceWith(tab.list);
+      el.list = tab.list;
+    }
+    tab.list.hidden = asst.chatsOn;
+    asstSync(tab);
+    el.body.scrollTop = tab.scroll < 0 ? el.body.scrollHeight : tab.scroll;
+    asstDrawTabs();
+    asstFoot();
+  }
+  function asstSwitch(tab) {
+    if (asst.chatsOn) asstShowChats(false);
+    if (tab !== asst.tab) {
+      asstFront(tab);
+      asstSaveTabs();
+    }
+    asst.el.input.focus();
+  }
+
+  // The row of tabs. It scrolls sideways when they do not all fit, and the tab in front is kept in view.
+  function asstDrawTabs() {
+    const row = asst.el.tabs;
+    if (!row) return;
+    let front = null;
+    const tabs = asst.tabs.map((tab) => {
+      const title = asstTabTitle(tab);
+      const on = tab === asst.tab;
+      const node = h(
+        'div',
+        { class: 'asst-tab' + (on ? ' on' : '') + (tab.unread ? ' unread' : '') },
+        h(
+          'button',
+          { class: 'asst-tab-name', type: 'button', role: 'tab', 'aria-selected': on ? 'true' : 'false', title: title + (tab.busy ? ' (Claude is answering)' : tab.unread ? ' (new reply)' : ''), onclick: () => asstSwitch(tab) },
+          tab.unread ? h('span', { class: 'asst-dot', 'aria-label': 'New reply' }) : null,
+          h('span', { class: 'asst-tab-text', text: title })
+        ),
+        h('button', { class: 'asst-tab-x', type: 'button', title: 'Close this tab (the chat stays saved)', 'aria-label': 'Close ' + title, onclick: () => asstCloseTab(tab) }, icon(I.x, 11))
+      );
+      if (on) front = node;
+      return node;
+    });
+    const plus = h('button', { class: 'asst-tab-new', type: 'button', title: 'New chat in a new tab', 'aria-label': 'New chat', onclick: () => asstNewTab() }, icon(I.plus, 13));
+    const keep = row.scrollLeft;
+    row.replaceChildren(...tabs, plus);
+    row.scrollLeft = keep;
+    if (front) {
+      const left = front.offsetLeft;
+      const right = left + front.offsetWidth + plus.offsetWidth;
+      if (left < row.scrollLeft) row.scrollLeft = left;
+      else if (right > row.scrollLeft + row.clientWidth) row.scrollLeft = right - row.clientWidth;
+    }
+  }
+
+  // A new, empty chat in a new tab (saved as a chat once something is said in it).
+  function asstNewTab() {
+    if (asst.tabs.length >= ASST_TABS_MAX) return toast('Close a tab first: ' + ASST_TABS_MAX + ' chats can be open at once.');
+    const tab = asstMakeTab(asstUid());
+    asst.tabs.push(tab);
+    asstSwitch(tab);
+  }
+  // Closes a tab. A reply still arriving in it ends there and what arrived is kept (as Stop does).
+  function asstCloseTab(tab) {
+    const i = asst.tabs.indexOf(tab);
+    if (i < 0) return;
+    if (tab.busy) asstStop(tab);
+    asst.tabs.splice(i, 1);
+    if (!asst.tabs.length) asst.tabs.push(asstMakeTab(asstUid()));
+    if (tab === asst.tab) asstFront(asst.tabs[Math.min(i, asst.tabs.length - 1)]);
+    else asstDrawTabs();
+    asstSaveTabs();
   }
 
   // A card from an earlier visit: what it said, without its buttons. A new tool's code can still be read.
@@ -2054,8 +2220,8 @@
     const rows = list.map((c) =>
       h(
         'div',
-        { class: 'asst-chat' + (c.id === asst.chatId ? ' here' : '') },
-        h('button', { class: 'asst-chat-open', type: 'button', title: 'Open this chat and continue it', onclick: () => asstOpenChat(c.id) }, h('span', { class: 'asst-chat-title', text: c.title }), h('span', { class: 'asst-chat-when', text: [asstWhen(c.updated || c.at), c.site].filter(Boolean).join(' · ') })),
+        { class: 'asst-chat' + (c.id === asst.tab.id ? ' here' : '') },
+        h('button', { class: 'asst-chat-open', type: 'button', title: asst.tabs.some((t) => t.id === c.id) ? 'Go to its tab' : 'Open this chat in a new tab and continue it', onclick: () => asstOpenChat(c.id) }, h('span', { class: 'asst-chat-title', text: c.title }), h('span', { class: 'asst-chat-when', text: [asstWhen(c.updated || c.at), c.site].filter(Boolean).join(' · ') })),
         h('button', { class: 'ib', type: 'button', title: 'Delete this chat', onclick: () => asstDeleteChat(c.id) }, icon(I.trash, 14))
       )
     );
@@ -2065,7 +2231,7 @@
         'div',
         { class: 'asst-row' },
         h('button', { class: 'b acc asst-mini', type: 'button', onclick: () => asstNewChat() }, icon(I.plus, 12), 'New chat'),
-        h('button', { class: 'b asst-mini', type: 'button', title: 'Copy the chat on screen as plain text', onclick: () => asstCopyChat() }, icon(I.copy, 12), 'Copy this chat'),
+        h('button', { class: 'b asst-mini', type: 'button', title: 'Copy the chat in front as plain text', onclick: () => asstCopyChat() }, icon(I.copy, 12), 'Copy this chat'),
         h('span', { class: 'grow' }),
         h('button', { class: 'b asst-mini', type: 'button', onclick: () => asstDeleteAll() }, 'Delete all chats')
       ),
@@ -2073,36 +2239,31 @@
       h('div', { class: 'asst-cnote', text: 'Saved in Tampermonkey on this computer. Only what you typed and what Claude answered is kept.' })
     );
   }
+  // Opens a saved chat in a new tab, or goes to its tab if it is already open.
   function asstOpenChat(id) {
-    if (asst.busy) return toast('Wait for Claude to answer first.');
-    asstChangeChats((s) => {
-      s.current = id;
-    });
-    asstShowChats(false);
-    asstLoadChat();
-    asst.el.input.focus();
+    let tab = asst.tabs.find((t) => t.id === id);
+    if (!tab) {
+      if (asst.tabs.length >= ASST_TABS_MAX) return toast('Close a tab first: ' + ASST_TABS_MAX + ' chats can be open at once.');
+      tab = asstMakeTab(id);
+      asst.tabs.push(tab);
+      asstLoadTab(tab);
+    }
+    asstSwitch(tab);
   }
-  function asstNewChat() {
-    if (asst.busy) return toast('Wait for Claude to answer first.');
-    const id = asstUid();
-    asstChangeChats((s) => {
-      s.current = id; // saved as a chat once something is said in it
-    });
-    asstShowChats(false);
-    asstLoadChat();
-    asst.el.input.focus();
-  }
+  const asstNewChat = () => asstNewTab();
+  // Deletes a saved chat. If it is open in a tab, that tab closes (Undo opens it again).
   function asstDeleteChat(id) {
     let gone = null;
-    let wasCurrent = false;
     asstChangeChats((s) => {
       const i = s.chats.findIndex((c) => c.id === id);
       if (i < 0) return;
       gone = s.chats.splice(i, 1)[0];
-      wasCurrent = s.current === id;
-      if (wasCurrent) s.current = asstUid(); // a fresh, empty chat in its place
     });
-    asstLoadChat();
+    const tab = asst.tabs.find((t) => t.id === id);
+    if (tab) {
+      tab.gone = true; // a reply still on its way is not saved
+      asstCloseTab(tab);
+    }
     asstDrawChats();
     if (!gone) return;
     toast('Chat deleted', [
@@ -2111,10 +2272,15 @@
         run: () => {
           asstChangeChats((s) => {
             if (!s.chats.some((c) => c.id === gone.id)) s.chats.push(gone);
-            if (wasCurrent) s.current = gone.id;
           });
           if (!asst.ctx || !asst.win) return;
-          asstLoadChat();
+          if (tab && !asst.tabs.some((t) => t.id === gone.id) && asst.tabs.length < ASST_TABS_MAX) {
+            const back = asstMakeTab(gone.id);
+            asst.tabs.push(back);
+            asstLoadTab(back);
+            asstDrawTabs();
+            asstSaveTabs();
+          }
           asstDrawChats();
         },
       },
@@ -2129,118 +2295,139 @@
     if (!yes) return;
     asstChangeChats((s) => {
       s.chats = [];
-      s.current = asstUid();
     });
-    asstLoadChat();
+    for (const tab of asst.tabs.slice()) {
+      tab.gone = true;
+      asstCloseTab(tab); // the last one to close leaves a fresh, empty tab in its place
+    }
     asstDrawChats();
     toast('All chats deleted');
   }
   function asstCopyChat() {
-    const chat = asstChats().chats.find((c) => c.id === asst.chatId);
+    const chat = asstChats().chats.find((c) => c.id === asst.tab.id);
     if (!chat || !chat.items.length) return toast('This chat is empty.');
     const text = chat.items.map((i) => (i.role === 'user' ? 'You: ' : 'Claude: ') + i.text).join('\n\n');
     copy(text).then((ok) => toast(ok ? 'Chat copied' : 'Could not copy the chat'));
   }
 
   /* ---- sending ---- */
-  function asstShowReply(text, cut) {
+  function asstShowReply(text, cut, tab) {
     const parts = asstParse(text);
-    for (const p of parts) asstPush(p);
-    if (!parts.length) asstPush({ kind: 'note', text: 'Claude sent an empty answer. Try asking again in other words.' });
-    if (cut) asstPush({ kind: 'note', text: 'The answer was cut short because it was long. Ask for something smaller.' });
+    for (const p of parts) asstPush(p, tab);
+    if (!parts.length) asstPush({ kind: 'note', text: 'Claude sent an empty answer. Try asking again in other words.' }, tab);
+    if (cut) asstPush({ kind: 'note', text: 'The answer was cut short because it was long. Ask for something smaller.' }, tab);
   }
 
+  // Sends what is typed in the tab in front. The reply belongs to that tab, and keeps arriving there if another
+  // tab is put in front meanwhile.
   function asstSend() {
     const el = asst.el;
+    const tab = asst.tab;
     const text = el.input.value.trim();
-    if (!text || asst.busy) return;
+    if (!text || tab.busy) return;
     if (asstByKey() && !asstKey()) return asstShowSetup(true, 'Add a key first, or use the Claude app instead.', 'bad'); // nothing to send with yet
     el.input.value = '';
-    asstPush({ kind: 'user', text });
+    const titled = !!tab.title || tab.items.some((i) => i.kind === 'user');
+    asstPush({ kind: 'user', text }, tab);
+    if (!titled) asstDrawTabs(); // the tab takes its title from the first message
     if (!asstByKey()) {
-      asstPush(Object.assign({ kind: 'handoff', draft: '' }, asstHandoff(text)));
-      asst.history.push({ role: 'user', content: text });
-      asstRecord(asst.chatId, [{ role: 'user', text }]);
+      asstPush(Object.assign({ kind: 'handoff', draft: '' }, asstHandoff(text)), tab);
+      tab.history.push({ role: 'user', content: text });
+      asstRecord(tab.id, [{ role: 'user', text }]);
       return asstFoot();
     }
-    const payload = asstPayload(text);
-    if (payload.left && asst.leftSaid !== asst.chatId) {
-      asst.leftSaid = asst.chatId; // said once per chat
-      asstPush({ kind: 'note', text: 'This chat is very long, so its oldest messages were left out of what Claude is sent.' });
+    const payload = asstPayload(text, tab);
+    if (payload.left && !tab.leftSaid) {
+      tab.leftSaid = true; // said once per chat
+      asstPush({ kind: 'note', text: 'This chat is very long, so its oldest messages were left out of what Claude is sent.' }, tab);
     }
     const turn = { role: 'user', content: text };
-    asst.history.push(turn);
+    tab.history.push(turn);
     const thinking = { kind: 'thinking' };
-    const chatId = asst.chatId;
-    asstPush(thinking);
+    const chatId = tab.id;
+    asstPush(thinking, tab);
+    // A tab that is not in front gets a dot when something new arrives in it.
+    const mark = () => {
+      if (tab === asst.tab || tab.unread || !asst.tabs.includes(tab)) return;
+      tab.unread = true;
+      asstDrawTabs();
+    };
     // The reply shows in one message that grows as it arrives. It is read for cards only once it is complete.
     const bubble = { kind: 'claude', text: '' };
     let more = null; // the "Continuing…" line, while Kit asks for the rest of a long reply
     const run = { stopped: false, stop: null };
     run.show = (sofar) => {
       if (!sofar) return;
-      const body = asst.el.body;
+      const body = tab === asst.tab ? asst.el.body : null;
       const atEnd = !body || body.scrollHeight - body.scrollTop - body.clientHeight < 40;
       bubble.text = sofar;
-      if (asst.items.includes(bubble)) asstSetWords(bubble, sofar);
+      if (tab.items.includes(bubble)) asstSetWords(bubble, sofar);
       else {
-        asstDrop(thinking);
-        asstPush(bubble);
+        asstDrop(thinking, tab);
+        asstPush(bubble, tab);
         if (more) {
-          asstDrop(more); // keep "Continuing…" under the reply
-          asstPush(more);
+          asstDrop(more, tab); // keep "Continuing…" under the reply
+          asstPush(more, tab);
         }
       }
       if (body && atEnd) body.scrollTop = body.scrollHeight; // follow the reply, unless you scrolled up to read
+      mark();
     };
     run.more = () => {
-      asstDrop(thinking);
-      if (!more) asstPush((more = { kind: 'thinking', text: 'Continuing…' }));
+      asstDrop(thinking, tab);
+      if (!more) asstPush((more = { kind: 'thinking', text: 'Continuing…' }), tab);
     };
-    asst.busy = true;
-    asst.run = run;
+    tab.busy = true;
+    tab.run = run;
     asstFoot();
     asstAnswer(payload, run).then((res) => {
-      asst.busy = false;
-      asst.run = null;
-      asstDrop(thinking);
-      if (more) asstDrop(more);
+      tab.busy = false;
+      tab.run = null;
+      asstDrop(thinking, tab);
+      if (more) asstDrop(more, tab);
       const said = res.text.trim();
+      const save = (entries) => {
+        if (!tab.gone) asstRecord(chatId, entries);
+      };
       if (res.ok && !res.stopped) {
-        asstDrop(bubble);
-        asst.history.push({ role: 'assistant', content: said });
-        asstShowReply(said, res.cut);
-        if (res.tokens > 0) asstPush({ kind: 'tokens', text: asstCount(res.tokens) + (res.tokens === 1 ? ' token' : ' tokens') });
+        asstDrop(bubble, tab);
+        tab.history.push({ role: 'assistant', content: said });
+        asstShowReply(said, res.cut, tab);
+        if (res.tokens > 0) asstPush({ kind: 'tokens', text: asstCount(res.tokens) + (res.tokens === 1 ? ' token' : ' tokens') }, tab);
         // Saved only once it went through: your words and Claude's answer as it arrived, nothing Kit added around them.
-        asstRecord(chatId, [{ role: 'user', text }, { role: 'assistant', text: said }]);
+        save([{ role: 'user', text }, { role: 'assistant', text: said }]);
       } else if (res.ok && said) {
         // Stopped: what arrived stays as plain words. A reply that did not finish is never made into cards.
-        asstStopped(bubble, said);
-        asstPush({ kind: 'note', text: 'Stopped.' });
-        asst.history.push({ role: 'assistant', content: said });
-        asstRecord(chatId, [{ role: 'user', text }, { role: 'assistant', text: said, stopped: true }]);
+        asstStopped(bubble, said, tab);
+        asstPush({ kind: 'note', text: 'Stopped.' }, tab);
+        tab.history.push({ role: 'assistant', content: said });
+        save([{ role: 'user', text }, { role: 'assistant', text: said, stopped: true }]);
       } else {
-        const i = asst.history.indexOf(turn);
-        if (i >= 0) asst.history.splice(i, 1); // the request did not go through, so it can be sent again
-        if (said) asstStopped(bubble, said); // what arrived before it went wrong, as plain words
-        else asstDrop(bubble);
-        if (res.ok) asstPush({ kind: 'note', text: 'Stopped.' });
-        else asstPush({ kind: 'error', text: res.error });
-        if (!el.input.value) el.input.value = text;
+        const i = tab.history.indexOf(turn);
+        if (i >= 0) tab.history.splice(i, 1); // the request did not go through, so it can be sent again
+        if (said) asstStopped(bubble, said, tab); // what arrived before it went wrong, as plain words
+        else asstDrop(bubble, tab);
+        if (res.ok) asstPush({ kind: 'note', text: 'Stopped.' }, tab);
+        else asstPush({ kind: 'error', text: res.error }, tab);
+        if (tab === asst.tab) {
+          if (!el.input.value) el.input.value = text;
+        } else if (!tab.draft) tab.draft = text;
       }
+      mark();
+      asstDrawTabs();
       asstFoot();
-      if (asst.loadLater) asstLoadChat();
+      if (tab.loadLater) asstLoadTab(tab);
     });
   }
   // Leaves an unfinished reply on screen as plain words, marked "Stopped" when you stopped it.
-  function asstStopped(bubble, said) {
+  function asstStopped(bubble, said, tab) {
     bubble.text = said;
-    if (asst.items.includes(bubble)) asstSetWords(bubble, said);
-    else asstPush(bubble);
+    if (tab.items.includes(bubble)) asstSetWords(bubble, said);
+    else asstPush(bubble, tab);
   }
-  // The Stop button: ends the reply that is arriving and keeps what has arrived.
-  function asstStop() {
-    const run = asst.run;
+  // The Stop button: ends the reply that is arriving in a tab and keeps what has arrived.
+  function asstStop(tab) {
+    const run = tab && tab.run;
     if (!run || run.stopped) return;
     run.stopped = true;
     if (run.stop) run.stop();
@@ -2814,9 +3001,9 @@
               }
               item.done = true;
               asstRedraw(item);
-              asst.history.push({ role: 'assistant', content: text });
+              asst.tab.history.push({ role: 'assistant', content: text });
               asstShowReply(text);
-              asstRecord(asst.chatId, [{ role: 'assistant', text }]);
+              asstRecord(asst.tab.id, [{ role: 'assistant', text }]);
             },
           },
           'Read it'
@@ -3098,8 +3285,10 @@
       });
       // A chat changed in another tab shows here too, if the chat is open (otherwise it is read when it opens).
       GM_addValueChangeListener(ASST_CHATS_STORE, (name, oldValue, newValue, remote) => {
-        if (!remote || !asst.ctx || !asst.open) return;
-        asstLoadChat();
+        if (!remote || !asst.ctx || !asst.open || !asst.tabsRead) return;
+        const store = asstChats();
+        for (const tab of asst.tabs) asstLoadTab(tab, store);
+        asstDrawTabs();
         if (asst.chatsOn) asstDrawChats();
       });
     }
