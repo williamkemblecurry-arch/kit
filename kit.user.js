@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.20.0
+// @version      1.21.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -231,6 +231,7 @@
      ══════════════════════════════════════════════════════════════════════ */
   const IS_TOP = window.top === window.self;
   const HOST = (location.hostname || 'local-file').replace(/^www\./, '');
+  const KIT_VERSION = '1.21.0'; // filled in by build.js from the header (shown in the menu and the manual)
   const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
   const MENU_KEYS = [
     { code: 'KeyK', alt: true, shift: true },
@@ -773,6 +774,7 @@
     '.dot{width:9px;height:9px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px rgba(79,209,197,.25)}',
     '.site{flex:1;min-width:0;color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.mb{padding:10px;display:flex;flex-direction:column;gap:6px;overflow:auto;overscroll-behavior:contain}',
+    '.kitver{padding:10px 4px 2px;text-align:center;font-size:11.5px;color:var(--mute)}',
     '.siterow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:var(--raise);font-size:12.5px}',
     '.tool{border-radius:11px;background:var(--raise);border:1px solid transparent}',
     '.tool.off .tname{color:var(--mute)}',
@@ -1533,7 +1535,8 @@
       ),
       ...menuPieces(menuExtras.top),
       ...tools.map(toolRow),
-      ...menuPieces(menuExtras.bottom)
+      ...menuPieces(menuExtras.bottom),
+      h('div', { class: 'kitver', text: 'Kit version ' + KIT_VERSION })
     );
   }
 
@@ -2436,7 +2439,6 @@
   const ASST_REPO = 'williamkemblecurry-arch/kit'; // where "Send to Claude Code" asks for changes to Kit itself
   const ASST_CODE_LINK = 'https://claude.ai/code?prompt=';
   const ASST_CODE_MAX = 8000; // that link stays under about this many characters
-  const KIT_VERSION = '1.20.0'; // filled in by build.js from the header
   const ASST_LINK_MAX = 13000; // the app cuts a link's text at about 14,000 characters; stay well under
   const ASST_I = {
     chat: 'M4 5h16v11H10l-5 4v-4H4V5z',
@@ -3141,7 +3143,7 @@
   // 1 drops the how-to text, 2 also drops descriptions and allowed values, 3 is one line per tool.
   function asstManual(level) {
     const L = level || 0;
-    const out = ['Kit menu shortcut: ' + MENU_SHOWN.map(asstKeyWords).join(' or ') + '. Current site: ' + HOST + '. Kit is ' + (kitPausedHere() ? 'PAUSED on this site, so no tool runs here' : 'on for this site') + '.'];
+    const out = ['Kit version: ' + KIT_VERSION + ' (also shown at the bottom of the Kit menu).', 'Kit menu shortcut: ' + MENU_SHOWN.map(asstKeyWords).join(' or ') + '. Current site: ' + HOST + '. Kit is ' + (kitPausedHere() ? 'PAUSED on this site, so no tool runs here' : 'on for this site') + '.'];
     out.push('Chat replies: no practical length limit. They show as they arrive, a reply that reaches the most Claude can write at once is continued automatically, and the person can press Stop to end one early and keep what arrived.');
     out.push('Windows: the menu, the chat, the Video notes panel and the Hide and edit bar can be moved by dragging their title bar, resized from any edge or corner, and put back by double-clicking the title bar. The Claude tool\'s action "windows" puts all of them back.');
     const world = asstWorld();

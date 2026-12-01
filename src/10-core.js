@@ -3,6 +3,7 @@
      ══════════════════════════════════════════════════════════════════════ */
   const IS_TOP = window.top === window.self;
   const HOST = (location.hostname || 'local-file').replace(/^www\./, '');
+  const KIT_VERSION = '@KIT_VERSION@'; // filled in by build.js from the header (shown in the menu and the manual)
   const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
   const MENU_KEYS = [
     { code: 'KeyK', alt: true, shift: true },
@@ -545,6 +546,7 @@
     '.dot{width:9px;height:9px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px rgba(79,209,197,.25)}',
     '.site{flex:1;min-width:0;color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.mb{padding:10px;display:flex;flex-direction:column;gap:6px;overflow:auto;overscroll-behavior:contain}',
+    '.kitver{padding:10px 4px 2px;text-align:center;font-size:11.5px;color:var(--mute)}',
     '.siterow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:var(--raise);font-size:12.5px}',
     '.tool{border-radius:11px;background:var(--raise);border:1px solid transparent}',
     '.tool.off .tname{color:var(--mute)}',
@@ -1305,7 +1307,8 @@
       ),
       ...menuPieces(menuExtras.top),
       ...tools.map(toolRow),
-      ...menuPieces(menuExtras.bottom)
+      ...menuPieces(menuExtras.bottom),
+      h('div', { class: 'kitver', text: 'Kit version ' + KIT_VERSION })
     );
   }
 

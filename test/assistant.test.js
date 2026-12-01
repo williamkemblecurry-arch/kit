@@ -297,6 +297,8 @@ function routeFor(api, extraPages) {
   check('[manual] every option with its current value and what it allows', manual.includes('Option. Tidy the address bar after a page loads (bar) = on  [value "true" for on, "false" for off]') && manual.includes('Option. Preferred speed (speed) = 1.8  [a number from 0.1 to 4]') && manual.includes('Option. Style (style) = mla "MLA"  [one of: mla "MLA", apa "APA"]') && manual.includes('Option. Opening line (lead) = ""  [any text]') && manual.includes('Option. Model (model) = claude-sonnet-5-5 "Sonnet 5.5"') && manual.includes('Option. How to reach Claude (route) = key "My API key"  [one of: key "My API key", app "Hand off to the Claude app"]') && manual.includes('Option. Hand-off opens (target) = desktop "Claude desktop app"  [one of: desktop "Claude desktop app", web "claude.ai in a tab (may not work)"]'), manual.match(/Option\..*/g));
   check('[manual] it says how well Kit is protected on this page', manual.includes('Protection on this page: reduced. Tampermonkey is running Kit inside the page, so the API key should only be used on sites the person trusts.'));
   check('[manual] every action, and that there are no tools of the person\'s own yet', manual.includes('Action. Mark the page (mark)') && manual.includes('Action. Open the chat (open)') && manual.includes('The person has not added any tools of their own yet.'));
+  const VER = (/@version\s+(\S+)/.exec(require('fs').readFileSync(require('path').join(__dirname, '..', 'src', '00-header.txt'), 'utf8')) || [])[1];
+  check('[manual] it opens with Kit\'s version, from the header', !!VER && manual.startsWith('=== MANUAL ===\nKit version: ' + VER + ' (also shown at the bottom of the Kit menu).\n'), manual.slice(0, 120));
   check('[key] the key is not in the system prompt, the manual or the message', !lastCall().raw.includes(KEY) && lastCall().headers['authorization'] === 'Bearer ' + KEY);
 
   const c1 = firstUser();
@@ -497,6 +499,7 @@ function routeFor(api, extraPages) {
   check('[key] the key is not saved with the tools or the settings', !raw('kit:custom').includes(KEY) && !raw('kit:settings').includes(KEY));
 
   await t.openMenu();
+  check('[menu] Kit\'s version is the last line of the menu', (await ui('.kitver').count()) === 1 && (await ui('.kitver').textContent()) === 'Kit version ' + VER, await ui('.kitver').count());
   check('[your tools] the menu lists it under "Your tools", after the built-in tools', (await ui('.asst-sh').textContent()) === 'Your tools1' && (await crow('Mark the page').locator('.tname').textContent()) === 'Mark the page' && (await crow('Mark the page').locator('.tblurb').textContent()) === 'Adds a small mark to the page.' && (await ev(() => { const kids = Array.from(window.__kitRoot.querySelector('.mb').children); return kids.findIndex((k) => k.className.includes('asst-sh')) > kids.map((k) => !!k.getAttribute('data-tool')).lastIndexOf(true); })));
   await crow('Mark the page').locator('.tmain').click();
   await t.wait(60);

@@ -42,7 +42,6 @@
   const ASST_REPO = 'williamkemblecurry-arch/kit'; // where "Send to Claude Code" asks for changes to Kit itself
   const ASST_CODE_LINK = 'https://claude.ai/code?prompt=';
   const ASST_CODE_MAX = 8000; // that link stays under about this many characters
-  const KIT_VERSION = '@KIT_VERSION@'; // filled in by build.js from the header
   const ASST_LINK_MAX = 13000; // the app cuts a link's text at about 14,000 characters; stay well under
   const ASST_I = {
     chat: 'M4 5h16v11H10l-5 4v-4H4V5z',
@@ -747,7 +746,7 @@
   // 1 drops the how-to text, 2 also drops descriptions and allowed values, 3 is one line per tool.
   function asstManual(level) {
     const L = level || 0;
-    const out = ['Kit menu shortcut: ' + MENU_SHOWN.map(asstKeyWords).join(' or ') + '. Current site: ' + HOST + '. Kit is ' + (kitPausedHere() ? 'PAUSED on this site, so no tool runs here' : 'on for this site') + '.'];
+    const out = ['Kit version: ' + KIT_VERSION + ' (also shown at the bottom of the Kit menu).', 'Kit menu shortcut: ' + MENU_SHOWN.map(asstKeyWords).join(' or ') + '. Current site: ' + HOST + '. Kit is ' + (kitPausedHere() ? 'PAUSED on this site, so no tool runs here' : 'on for this site') + '.'];
     out.push('Chat replies: no practical length limit. They show as they arrive, a reply that reaches the most Claude can write at once is continued automatically, and the person can press Stop to end one early and keep what arrived.');
     out.push('Windows: the menu, the chat, the Video notes panel and the Hide and edit bar can be moved by dragging their title bar, resized from any edge or corner, and put back by double-clicking the title bar. The Claude tool\'s action "windows" puts all of them back.');
     const world = asstWorld();
