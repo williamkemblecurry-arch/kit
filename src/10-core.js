@@ -747,8 +747,27 @@
   // ("selectstart" is how a site says no to selecting text: it hears that a selection is starting and cancels it.)
   const UI_QUIET = ['dragstart', 'drop', 'beforecopy', 'beforecut', 'beforepaste', 'selectstart'];
   const onUiQuiet = (e) => {
-    if (fromUi(e)) evStopNow(e);
+    if (!fromUi(e)) return;
+    evStopNow(e);
+    if (e.type === 'drop' && e.isTrusted) uiDropped(e);
   };
+  // A real drop (files dragged from the computer, since 1.28.0) never reaches Kit's elements as an event, as above.
+  // The core hands it to the nearest element under the pointer that asked for drops (el._drop = fn). When fn says it
+  // took the drop (returns true), the browser is kept from acting on it (opening a dropped file in the tab); text
+  // dropped into a box is left to the browser as before.
+  function uiDropped(e) {
+    for (let el = uiAt(e); el; el = el.parentNode) {
+      if (typeof el._drop !== 'function') continue;
+      let took = false;
+      try {
+        took = el._drop(e) === true;
+      } catch (err) {
+        console.error('[Kit] a drop could not be taken:', err);
+      }
+      if (took) evPrevent(e);
+      return;
+    }
+  }
   function onUiTyping(e) {
     // Not Kit's, unless it is a copy of text selected in Kit's interface (the browser may say it happened on the page).
     if (!fromUi(e) && !(e.type === 'copy' && uiSelText())) return;

@@ -55,7 +55,9 @@ Kit is one Tampermonkey userscript made of a core plus many small tools. You wri
       every bit of typed or inserted text, with the text in it), `paste`, `cut`, `copy` and the composition
       events at the window, before the site's listeners, so they never arrive at your box as events either. Text
       dragged out of a box or dropped onto one is kept from the site too (`dragstart` and `drop`, which carry it;
-      the site can still tell that something is being dragged across Kit, without the text). Say what
+      the site can still tell that something is being dragged across Kit, without the text). Since 1.28.0 a real drop on
+      one of Kit's elements is handed by the core to the nearest element under the pointer with `el._drop = fn`; `fn` returns
+      `true` when it took the drop (files), and the browser then does not open it (the chat's attached files use this). Say what
       to do on typing with `ctx.ui.h('input', { oninput: fn })` (or `el._input = fn`): the core calls it directly.
       The event you are handed is the one seen at the window, so use your own reference to the box, not
       `event.target`. `change` events never leave Kit's interface, so `onchange` works as an ordinary listener.
