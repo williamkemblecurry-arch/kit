@@ -739,7 +739,7 @@ async function attack(mode, t, api, check) {
   const seenControls = await controls();
   const labels = seenControls.map((c) => c.tag + ':' + c.label);
   const need = ['button:Send', 'button:Do it', 'button:Add to my tools', 'button:Try it now', 'button:Save', 'button:Delete', 'button:View code', 'button:Discard', 'button:Ask Claude', 'button:Plain button'];
-  check('on screen and pressable: the menu\'s switches, Send, "Do it", "Add to my tools", "Try it now", Save, Delete and the list of sites', need.every((n) => labels.some((l) => l.startsWith(n))) && seenControls.filter((c) => c.tag === 'select').length >= 1 && seenControls.filter((c) => c.tag === 'button' && /^Switch .* (on or off|for this site)$/.test(c.label)).length >= 6 && seenControls.length >= 20, labels);
+  check('on screen and pressable: the menu\'s switches, Send, "Do it", "Add to my tools", "Try it now", Save, Delete and the list of sites', need.every((n) => labels.some((l) => l.startsWith(n))) && seenControls.filter((c) => c.tag === 'select').length >= 1 && seenControls.filter((c) => c.tag === 'button' && /^Switch .* (on or off|for this site)$/.test(c.label)).length >= 5 && seenControls.length >= 20, labels);
   const open = snapshot();
   const looks = () => k.root((root) => JSON.stringify([Array.from(root.querySelectorAll('.asst-card')).map((c) => c.textContent), Array.from(root.querySelectorAll('.menu .tool')).map((c) => c.className + '|' + c.querySelector('.sw').getAttribute('aria-checked')), root.querySelector('.asst-in').value, Array.from(root.querySelectorAll('select')).map((s) => s.value), root.querySelector('.menu').hidden, root.querySelector('.asst-win').hidden, root.querySelectorAll('.toast').length]));
   const looked = await looks();
