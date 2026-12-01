@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.22.0
+// @version      1.23.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -23,6 +23,7 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM_addElement
 // @connect      api.anthropic.com
+// @connect      raw.githubusercontent.com
 // ==/UserScript==
 
 /*
@@ -44,6 +45,9 @@
   Kit's windows (the menu, the chat, Video notes and the Hide and edit bar) can be moved by dragging
   their title bar and resized from any edge; Kit remembers where you put them, on every site.
   Double-click a title bar to put that window back.
+
+  UPDATE NOTICE: every 15 minutes Kit reads the version number of its published copy and, when a newer one is
+  ready, shows a message with an Update button (nothing in that copy is run, and only its version number is kept).
 
   Everything Kit saves (settings, highlights, drafts, notes, time totals) stays inside Tampermonkey
   on this computer. Nothing is sent anywhere, with one exception that only happens when you ask:

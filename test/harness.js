@@ -39,6 +39,7 @@
 //   without: ['GM_addElement']   pretend the script manager lacks these functions
 //   extra: [{ name, code }]      extra tool sources built into the script for this test only (see build.js)
 //   world: 'isolated'      run the script in a real separate JavaScript world (see "Two worlds" below)
+//   gmInfo: { script: { version, updateURL } }   a GM_info for the script, as Tampermonkey gives (none by default)
 //   hook: false            page world only: do not remember Kit's root for the kit= selector (use t.kit instead)
 //
 // KIT'S INTERFACE IS CLOSED. It lives in a closed shadow root, which neither the page nor Playwright can look into.
@@ -84,7 +85,7 @@ const path = require('path');
 const fs = require('fs');
 const { build } = require('../build.js');
 
-const GM_NAMES = ['GM_getValue', 'GM_setValue', 'GM_addValueChangeListener', 'GM_removeValueChangeListener', 'GM_registerMenuCommand', 'GM_unregisterMenuCommand', 'GM_setClipboard', 'GM_openInTab', 'GM_notification', 'GM_download', 'GM_xmlhttpRequest', 'GM_addElement'];
+const GM_NAMES = ['GM_getValue', 'GM_setValue', 'GM_addValueChangeListener', 'GM_removeValueChangeListener', 'GM_registerMenuCommand', 'GM_unregisterMenuCommand', 'GM_setClipboard', 'GM_openInTab', 'GM_notification', 'GM_download', 'GM_xmlhttpRequest', 'GM_addElement', 'GM_info'];
 
 // The stand-ins play the part of Tampermonkey's own code, which a page cannot interfere with. So before the page runs
 // anything they take their own copies of the built-ins they need, and use nothing else where a saved value or a
@@ -226,12 +227,14 @@ async function launch(opts) {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
   const without = opts.without || [];
   // As in Tampermonkey: the GM_* functions are names inside the script's own scope. The page cannot see them.
-  const sealed = `(() => {\n${shim(isolated)}\n${without.map((n) => 'delete G.' + n + ';').join('')}\n${isolated ? 'window.__gmRemote = G.__gmRemote;' : ''}\nconst { ${GM_NAMES.join(', ')} } = G;\n${script}\n})();`;
+  // gmInfo: { script: { version, updateURL } } gives the script a GM_info, as Tampermonkey does (left out by default).
+  const info = opts.gmInfo ? 'G.GM_info = ' + JSON.stringify(opts.gmInfo) + ';' : '';
+  const sealed = `(() => {\n${shim(isolated)}\n${info}\n${without.map((n) => 'delete G.' + n + ';').join('')}\n${isolated ? 'window.__gmRemote = G.__gmRemote;' : ''}\nconst { ${GM_NAMES.join(', ')} } = G;\n${script}\n})();`;
   if (!isolated) {
     if (opts.hook !== false) await context.addInitScript(HOOK);
     if (opts.sandbox) await context.addInitScript(sealed);
     else {
-      await context.addInitScript(`(() => {\n${shim(false)}\nfor (const k of Object.keys(G)) window[k] = G[k];\n${without.map((n) => 'delete window.' + n + ';').join('')}\n})();`);
+      await context.addInitScript(`(() => {\n${shim(false)}\n${info}\nfor (const k of Object.keys(G)) window[k] = G[k];\n${without.map((n) => 'delete window.' + n + ';').join('')}\n})();`);
       await context.addInitScript(script);
     }
   }

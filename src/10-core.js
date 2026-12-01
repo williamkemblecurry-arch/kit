@@ -14,6 +14,9 @@
     return '@KIT_VERSION@';
   })();
   const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+  // The version of Kit that is installed (since 1.21.0): what Tampermonkey says, else the one build.js wrote in.
+  // Older name used by the Update notice; same value.
+  function kitVersion() { return KIT_VERSION; }
   const MENU_KEYS = [
     { code: 'KeyK', alt: true, shift: true },
     { code: 'KeyK', ctrl: true, shift: true },
