@@ -1157,13 +1157,7 @@
           'div',
           { class: 'line' },
           h('span', { class: 'grow', text: 'Use on ' + HOST }),
-          switchEl(on, 'This tool only runs on sites you choose', (v) =>
-            changeSettings((x) => {
-              const t = toolSlot(x, def.id);
-              t.sitesOn = v ? withItem(t.sitesOn, HOST) : without(t.sitesOn, HOST);
-              t.sitesOff = v ? without(t.sitesOff, HOST) : withItem(t.sitesOff, HOST);
-            })
-          )
+          switchEl(on, 'This tool only runs on sites you choose', (v) => useHere(def, v))
         )
       );
     } else {
@@ -1172,12 +1166,7 @@
           'div',
           { class: 'line' },
           h('span', { class: 'grow', text: 'Use on ' + HOST }),
-          switchEl(!(s.sitesOff || []).includes(HOST), 'Switch this tool off for this site only', (v) =>
-            changeSettings((x) => {
-              const t = toolSlot(x, def.id);
-              t.sitesOff = v ? without(t.sitesOff, HOST) : withItem(t.sitesOff, HOST);
-            })
-          )
+          switchEl(!(s.sitesOff || []).includes(HOST), 'Switch this tool off for this site only', (v) => useHere(def, v))
         )
       );
     }
@@ -1195,6 +1184,17 @@
     body.append(...(def.panelFirst ? main.concat(setup) : setup.concat(main)));
     row.append(body);
     return row;
+  }
+
+  // The "Use on <this site>" switch of a tool's part of the menu (and the command palette's "Switch … for this
+  // site"). A tool that runs only on sites you choose is added to or taken off that list; any other tool is
+  // switched off for this site, or back on.
+  function useHere(def, v) {
+    changeSettings((x) => {
+      const t = toolSlot(x, def.id);
+      if (def.siteMode === 'optin') t.sitesOn = v ? withItem(t.sitesOn, HOST) : without(t.sitesOn, HOST);
+      t.sitesOff = v ? without(t.sitesOff, HOST) : withItem(t.sitesOff, HOST);
+    });
   }
 
   // One shortcut in a tool's part of the menu: its label, and a chip to click and press new keys on.
@@ -1307,6 +1307,61 @@
       ...tools.map(toolRow),
       ...menuPieces(menuExtras.bottom)
     );
+  }
+
+  /* ---- every command Kit can carry out right now (since 1.20.0, for the command palette) ----
+     Read fresh from the registry each time, so a new tool, or one of your own, shows up by itself. Each command runs
+     through exactly what the menu or the key would use: an action's run(ctx) as its button calls it, a shortcut's
+     handler as a key handed up from a frame calls it (with no event), useHere() for the site switch and openMenu()
+     for "Open … in the menu". Call it only on real input. */
+  // Other core parts add commands of their own here: { id, label, run, ok(), covers: [ids it stands in for] }.
+  const coreCommands = [];
+  // kitCommands(skipToolId) gives [{ id, label, hint, run }]; id stays the same from page to page.
+  function kitCommands(skip) {
+    const out = [];
+    const covered = new Set();
+    const add = (id, label, run, hint) => {
+      if (!covered.has(id) && !out.some((c) => c.id === id)) out.push({ id, label: String(label), hint: hint || '', run });
+    };
+    add('core:menu', 'Open the Kit menu', () => openMenu(), combosLabel(MENU_SHOWN));
+    add('core:windows', 'Put Kit\'s windows back where they started', () => winResetAll());
+    for (const c of coreCommands) {
+      let ok = true;
+      try {
+        ok = !c.ok || !!c.ok();
+      } catch (_) {
+        ok = false;
+      }
+      for (const id of c.covers || []) covered.add(id);
+      if (ok) add(c.id, c.label, c.run, c.hint);
+    }
+    // The tools running on this page (yours too, as in fireKey): their buttons, then their shortcuts.
+    for (const bag of Array.from(running.values()).concat(Array.from(userTools.bags.values()))) {
+      const def = bag.def;
+      if (def.id === skip) continue;
+      const ctx = def.user ? null : bag.ctx; // your own tools' buttons are drawn with no ctx in the menu as well
+      for (const a of def.actions || []) add('act:' + def.id + ':' + a.id, def.name + ': ' + a.label, () => a.run(ctx));
+      for (const k of def.keys || []) {
+        const fn = k.menu ? null : bag.keys.get(k.id); // a menu key belongs with the menu (its action is listed above)
+        if (!fn) continue;
+        if (k.when) {
+          let ok = false;
+          try {
+            ok = !!k.when(bag.ctx);
+          } catch (_) {}
+          if (!ok) continue; // a key that only applies at certain moments (a video playing, say) and not now
+        }
+        add('key:' + def.id + ':' + k.id, def.name + ': ' + k.label, () => fn(), def.user ? '' : combosLabel(combosFor(def, k)));
+      }
+    }
+    // Every built-in tool that is switched on: its site switch, and its part of the menu.
+    for (const def of tools) {
+      if (def.id === skip) continue;
+      const st = toolState(def);
+      if (st.on) add('site:' + def.id, 'Switch ' + def.name + (st.here ? ' off' : ' on') + ' for this site', () => useHere(def, !st.here));
+      add('menu:' + def.id, 'Open ' + def.name + ' in the menu', () => openMenu(def.id));
+    }
+    return out;
   }
 
   let gmIds = [];
@@ -1487,6 +1542,7 @@
         if (t._esc) t._esc(e);
         else t.blur();
       } else if (e.altKey || e.ctrlKey || e.metaKey) ownKey(e, t);
+      else if (t._key && !e.isComposing && t._key(e) === true) evPrevent(e); // a box may use a key such as ↑ or ↓ itself
       return;
     }
     const pressing = inUi && (e.key === 'Enter' || e.key === ' ' || e.key === 'Tab'); // working one of Kit's buttons by keyboard

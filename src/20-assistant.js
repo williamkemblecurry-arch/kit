@@ -2995,6 +2995,24 @@
   menuExtras.top.push(asstMenuButton);
   menuExtras.bottom.push(asstYourTools);
 
+  // kitChatDraft(text) (since 1.20.0): opens the chat with this text in its box, ready to edit and NOT sent; it
+  // goes after anything already typed there. Only on a real click or key press. False when the chat is switched off here.
+  function kitChatDraft(text) {
+    if (!asst.ctx) return false;
+    asstOpen(true);
+    const box = asst.el.input;
+    const add = String(text === undefined || text === null ? '' : text).slice(0, 4000);
+    box.value = ((box.value.trim() ? box.value.replace(/\s+$/, '') + '\n' : '') + add).slice(0, 4000);
+    box.focus();
+    try {
+      box.setSelectionRange(box.value.length, box.value.length);
+    } catch (_) {}
+    asstFoot();
+    return true;
+  }
+  // The command palette's "Open the Claude chat" (it stands in for the Claude tool's own button and shortcut).
+  coreCommands.push({ id: 'core:chat', label: 'Open the Claude chat', run: () => asstOpen(), ok: () => !!asst.ctx, covers: ['act:claude:open', 'key:claude:open', 'act:claude:windows'] });
+
   if (IS_TOP) {
     window.addEventListener('message', asstOnMessage);
     // Your tools start once the page itself has arrived.

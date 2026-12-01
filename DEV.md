@@ -105,9 +105,9 @@ Kit.tool({
 Modifier shortcuts already taken (do not reuse): Alt+Shift+K and Ctrl+Shift+K (Kit menu), Alt+Shift+H and Ctrl+Shift+H
 (Hide and edit; the old separate Vanish script uses the same two), Alt+Shift+L (clean links), Alt+Shift+M (the Claude
 chat), Alt+Shift+N (Video notes), Alt+Shift+C (Copy with source), Alt+Shift+R (Citation maker), Alt+Shift+Q (Send to
-Claude), Alt+Shift+W (Page watcher), Alt+Shift+G (Grab all files), Alt+Shift+Y (Highlighter), Alt+Shift+U (Copy unlocker), Alt+Shift+S (Stay put), Alt+Shift+D (Due soon), Alt+Shift+J (Chinese reading helper). On a
+Claude), Alt+Shift+W (Page watcher), Alt+Shift+G (Grab all files), Alt+Shift+Y (Highlighter), Alt+Shift+U (Copy unlocker), Alt+Shift+S (Stay put), Alt+Shift+D (Due soon), Alt+Shift+J (Chinese reading helper), Alt+Shift+P (Command palette). On a
 Mac every Alt+Shift default also answers to Control+Shift with the same letter (see below), so there Control+Shift+K, H, L,
-M, N, C, R, Q, W, G, Y, U, S, D and J are taken too. Avoid Alt+Shift+T, B, A, I (browser shortcuts on
+M, N, C, R, Q, W, G, Y, U, S, D, J and P are taken too. Avoid Alt+Shift+T, B, A, I (browser shortcuts on
 Windows). Your spec lists yours. Menu keys taken (single keys that work only while Kit's menu is open): H, E, F, C
 (Hide and edit). Single keys taken while a video is on the page, and never while typing: D, S, R, G, X, Z, P (Video
 keys) and N (Video notes); with no video they go to the site untouched.
@@ -192,6 +192,15 @@ in one place, sent only as the Authorization line, and never handed to the tool.
 Send only what the user chose to send, say so in the tool's interface, treat the answer as untrusted text (check its
 shape, show it with `text:` only), and ask only on a real click or key press.
 
+### Listing and running Kit's commands (`kitCommands`, `kitChatDraft`, since 1.20.0, rarely needed)
+
+The command palette (`src/tools/palette.js`) is built on two core functions. Call them only on a real click or key press.
+
+| Call | What it does |
+|---|---|
+| `kitCommands(skipToolId)` | (`src/10-core.js`) every command Kit can carry out right now, read fresh from the registry: `[{ id, label, hint, run }]`. It holds Kit's own commands (open the menu, put the windows back, open the Claude chat), every action and shortcut of each tool running in this window (the person's own tools too; a menu key or a key whose `when` says no is left out), and for every built-in tool that is on "Switch <tool> off/on for this site" and "Open <tool> in the menu". `run()` goes through exactly what the menu or the key uses (an action's `run(ctx)`, a shortcut's handler with no event, `useHere(def, on)` for the site switch, `openMenu(id)`). `id` stays the same between pages (`act:`, `key:`, `site:`, `menu:` and `core:` with the tool and action or key id); `hint` is the key as text, or empty. Another core part adds a command with `coreCommands.push({ id, label, run, ok, covers })` |
+| `kitChatDraft(text)` | (`src/20-assistant.js`) opens the Claude chat with `text` in its box after anything already typed there, not sent. False when the chat is switched off on this site |
+
 ## The `ctx` object
 
 | Call | What it does |
@@ -273,7 +282,9 @@ never save something just because a command arrived: save in the window where th
 Ready-made classes inside Kit's interface: `.card` (dark rounded panel), `.b` (button), `.b.on` (a button that is switched on), `.b.acc` (main button), `.b.bad`,
 `.ib` (icon button), `.in` (text input), `.mute`, `.mono`, `.note`, `.tag`, `.line` (a row; give one child `.grow`), `.acts`.
 Colours: `var(--fg)`, `--mute`, `--bg`, `--raise`, `--raise2`, `--line`, `--acc` (teal), `--acc-ink`, `--warn`, `--bad`.
-An `<input>`/`<textarea>` inside Kit's interface can have `el._enter = fn` and `el._esc = fn` for Enter and Esc.
+An `<input>`/`<textarea>` inside Kit's interface can have `el._enter = fn` and `el._esc = fn` for Enter and Esc, and
+(since 1.20.0) `el._key = fn` for any other key without Alt, Ctrl or Cmd (the arrows, say): return `true` when the
+box used the key, and the browser then does not act on it. The site hears none of these keys either way.
 
 ## Build budget (the user's standing instruction: keep builds cheap and quick)
 - New checks per tool: about 5 to 8, covering the main job, its shortcut, and that switching it off leaves nothing behind.
