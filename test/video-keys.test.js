@@ -113,7 +113,7 @@ async function top(check) {
 
   // the menu: seven keys, three options, the site switch; typing in one of Kit's own boxes
   let row = await t.expand('video-keys');
-  check('[top] its part of the menu lists seven single keys, three options and the switch for this site', J(await row.locator('.keychip').allTextContents()) === J(['D', 'S', 'R', 'G', 'X', 'Z', 'P']) && (await row.locator('.tbody > .line').count()) === 11, [await row.locator('.keychip').allTextContents(), await row.locator('.tbody > .line').count()]);
+  check('[top] its part of the menu lists seven single keys, three options and the switch for this site (in its Settings box, with its Name row)', J(await row.locator('.keychip').allTextContents()) === J(['D', 'S', 'R', 'G', 'X', 'Z', 'P']) && (await row.locator('.tbody > .tset > .line').count()) === 12, [await row.locator('.keychip').allTextContents(), await row.locator('.tbody > .line').count()]);
   await x.forget();
   await row.locator('input[title="Seconds per skip"]').click();
   await x.press('KeyD', 'KeyS', 'KeyX', 'KeyZ', 'KeyG', 'KeyR', 'KeyP');
