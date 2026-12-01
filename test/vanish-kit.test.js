@@ -527,7 +527,7 @@ async function keys(check) {
   /* changing the shortcuts */
   await t.expand('vanish');
   const chips = t.row('vanish').locator('.keychip');
-  check('[keys] its part of the menu lists the two shortcuts and the four menu keys, each of which can be changed', J(await chips.allTextContents()) === J(['Alt+Shift+H', 'Ctrl+Shift+H', 'H', 'E', 'F', 'C']) && (await t.row('vanish').locator('.tbody > .vanish-panel + .line').count()) === 1, await chips.allTextContents());
+  check('[keys] its part of the menu lists the two shortcuts and the four menu keys, each of which can be changed', J(await chips.allTextContents()) === J(['Alt+Shift+H', 'Ctrl+Shift+H', 'H', 'E', 'F', 'C']) && (await t.row('vanish').locator('.tbody > .vanish-panel + .tset').count()) === 1, await chips.allTextContents());
   await chips.nth(0).click();
   await page.keyboard.press('Alt+Shift+KeyY');
   await t.wait(150);

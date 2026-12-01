@@ -935,7 +935,7 @@ async function closedMode(t, api, check) {
   check('a switch flips: the tool is switched off, saved, and really stops', t.settings().tools.demo.on === false && (await demo()) === null && (await k.attr(row + ' .thead > .sw', 'aria-checked')) === 'false');
   await t.toggleTool('demo');
   await t.expand('demo');
-  check('and on again; its row expands to show its shortcut and options', t.settings().tools.demo.on === true && (await demo()) !== null && (await k.attr(row, 'class')).includes('open') && (await k.count(row + ' .tbody .line')) === 7, await k.count(row + ' .tbody .line'));
+  check('and on again; its row expands to show its shortcut and options', t.settings().tools.demo.on === true && (await demo()) !== null && (await k.attr(row, 'class')).includes('open') && (await k.count(row + ' .tbody .line')) === 8, await k.count(row + ' .tbody .line'));
 
   await ev(() => {
     window.__keys = [];
