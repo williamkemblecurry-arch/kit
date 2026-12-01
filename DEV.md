@@ -194,6 +194,13 @@ in one place, sent only as the Authorization line, and never handed to the tool.
 Send only what the user chose to send, say so in the tool's interface, treat the answer as untrusted text (check its
 shape, show it with `text:` only), and ask only on a real click or key press.
 
+The person's own tools (made in the chat, run in the page's world) ask through `kit.ask(prompt, { model, system })`
+since 1.30.0 (`asstToolAsk` in `src/20-assistant.js`, test `test/tool-ask.test.js`). The question travels over the
+tool's own channel to Kit, which asks with the key and hands the answer back; the key never reaches the page or the tool.
+A tool may ask only after the person switches on "May ask Claude" in its Settings box (`settings.tools['user-<id>'].claude`,
+which neither the tool nor the site can write). The site can see, and could fake, what passes on that channel, so asks
+are capped: 3 waiting and 20 a minute per tool, 100,000 characters per question.
+
 ### Listing and running Kit's commands (`kitCommands`, `kitChatDraft`, since 1.20.0, rarely needed)
 
 The command palette (`src/tools/palette.js`) is built on two core functions. Call them only on a real click or key press.

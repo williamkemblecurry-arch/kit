@@ -3,6 +3,11 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.30.0 (2026-12-01)
+Your own tools can now ask Claude with the API key saved in the Claude chat (for example, so the Transcriber can check
+for transcription mistakes). Each tool must first be allowed with the new "May ask Claude" switch in its Settings box, and
+the key itself is never shown to the tool or the website.
+
 ## 1.29.0 (2026-12-01)
 The Claude chat no longer gives up with "Claude took too long to answer". It keeps waiting as long as the connection
 is alive; after a long quiet stretch it shows "Still working…" with Keep waiting and Stop, and if the connection drops
