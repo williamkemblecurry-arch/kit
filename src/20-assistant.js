@@ -949,7 +949,7 @@
   // An answer that arrives a piece at a time, as "server-sent events": lines that start with "data:" and carry
   // one small JSON message each. feed() is handed everything received so far and reads only the new, complete lines.
   function asstStream() {
-    const s = { text: '', stop: '', tokens: 0, error: '', events: 0, seen: 0 };
+    const s = { text: '', stop: '', tokens: 0, error: '', events: 0, seen: 0, done: false };
     s.feed = (all, end) => {
       const upto = end ? all.length : all.lastIndexOf('\n') + 1;
       if (upto <= s.seen) return;
@@ -985,6 +985,8 @@
     } else if (ev.type === 'message_delta') {
       if (ev.delta && typeof ev.delta.stop_reason === 'string') s.stop = ev.delta.stop_reason;
       if (ev.usage && typeof ev.usage.output_tokens === 'number') s.tokens = ev.usage.output_tokens; // a running total
+    } else if (ev.type === 'message_stop') {
+      s.done = true;
     } else if (ev.type === 'error') {
       const e = ev.error && typeof ev.error === 'object' ? ev.error : {};
       s.error = asstErrorWords(ASST_ERR_STATUS.get(e.type) || 0, e);
@@ -992,16 +994,26 @@
   }
 
   const ASST_MAX_OUT = 128000; // the longest answer, in tokens, that every model Kit offers can write in one request
-  const ASST_IDLE_MS = 60000; // give up when nothing at all has arrived for a minute
+  // No timer ever ends a reply (since 1.29.0). `quiet`: how long nothing at all may arrive before the chat says
+  // "Still working…" (it still waits). `retry`: the pauses before each new try after the connection drops.
+  // A test may change these from its extra source; a website cannot reach them.
+  const asstWait = { quiet: 60000, retry: [1000, 3000, 8000] };
 
   // The only place the key is used: the Authorization line of a request to api.anthropic.com.
   // Every request asks for the longest answer allowed, sent a piece at a time. `live` (optional) is told about
   // the text as it arrives (live.onText), and gets live.stop, which ends the request and keeps what arrived.
+  // Anything at all arriving (text, Claude's thinking, the API's keep-alive pings) shows the connection is alive.
+  // With `live`, a long silence never ends the request: live.onQuiet(keepWaiting) is told, and live.onAlive()
+  // once something arrives again. Only the chat's Stop ends it. Without `live` (a short question from another
+  // tool, which has no Stop button), a minute of silence gives up as before.
+  // A connection that drops after it was open resolves { ok: false, dropped: true, partial } so it can be tried again.
   function asstApi(body, key, live) {
     return new Promise((done) => {
       let over = false;
       let idle = 0;
       let req = null;
+      let open = false; // has anything arrived yet?
+      let quiet = false; // is "Still working…" showing?
       const s = asstStream();
       // Whatever comes back is shown in the chat, so should an answer or an error ever repeat the key, it is blanked out first.
       const resolve = (r) => {
@@ -1019,15 +1031,25 @@
           if (req && typeof req.abort === 'function') req.abort();
         } catch (_) {}
       };
-      const slow = () => early({ ok: false, error: 'Claude took too long to answer. Try again.' });
       const unreachable = () => early({ ok: false, error: 'Could not reach Claude. Check your connection and try again.' });
-      // Not a fixed limit on the whole answer: the clock starts again whenever anything arrives.
+      const lost = () => (open ? early({ ok: false, dropped: true, error: 'The connection to Claude was lost. What arrived is kept; send again to get the rest.' }) : unreachable());
+      // The clock starts again whenever anything arrives. It never ends a reply in the chat; it only asks.
       const wake = () => {
         clearTimeout(idle);
+        if (over) return;
         idle = setTimeout(() => {
-          resolve(slow());
-          halt();
-        }, ASST_IDLE_MS);
+          if (over) return;
+          if (live && live.onQuiet) {
+            quiet = true;
+            live.onQuiet(() => {
+              quiet = false;
+              wake();
+            });
+          } else {
+            resolve(early({ ok: false, error: 'Claude took too long to answer. Try again.' }));
+            halt();
+          }
+        }, asstWait.quiet);
       };
       if (typeof GM_xmlhttpRequest !== 'function') return resolve({ ok: false, error: 'Tampermonkey did not give Kit a way to reach Claude. Use the Claude app instead.' });
       try {
@@ -1040,7 +1062,12 @@
           anonymous: true,
           onprogress: (res) => {
             if (over) return;
+            open = true;
             wake();
+            if (quiet) {
+              quiet = false;
+              if (live && live.onAlive) live.onAlive();
+            }
             if (!res || typeof res.responseText !== 'string' || res.status >= 300) return;
             const had = s.text.length;
             s.feed(res.responseText, false);
@@ -1057,14 +1084,18 @@
             if (status >= 200 && status < 300) {
               s.feed(all, true);
               if (s.error) return resolve(early({ ok: false, error: s.error }));
-              if (s.events) return resolve({ ok: true, text: s.text, cut: s.stop === 'max_tokens', tokens: s.tokens });
+              if (s.events) {
+                // A stream that stopped before Claude said it was finished: the connection broke.
+                if (!s.done && !s.stop) return resolve(early({ ok: false, dropped: true, error: 'The connection to Claude was lost. What arrived is kept; send again to get the rest.' }));
+                return resolve({ ok: true, text: s.text, cut: s.stop === 'max_tokens', tokens: s.tokens });
+              }
             }
             // Not a stream (an error, or an answer sent in one piece): read it as a whole.
             resolve(asstReadReply({ status, responseText: asstBlank(all, key) }));
           },
-          onerror: () => resolve(unreachable()),
-          onabort: () => resolve(unreachable()),
-          ontimeout: () => resolve(slow()),
+          onerror: () => resolve(lost()),
+          onabort: () => resolve(lost()),
+          ontimeout: () => resolve(lost()),
         });
       } catch (_) {
         resolve(unreachable());
@@ -1078,25 +1109,50 @@
   }
 
   // One answer, however long. When Claude reaches the most it may write in one request, Kit asks it to carry on
-  // (up to 3 times) and joins the pieces into one reply. run.show(text) is told the reply so far, run.more() when
-  // Kit starts asking for more, and run.stop (set while a request is open) ends it.
+  // (up to 3 times) and joins the pieces into one reply. When the connection drops, Kit waits a moment and tries
+  // again on its own (up to 3 times), carrying on from what had already arrived: a partly written reply is never
+  // thrown away. run.show(text) is told the reply so far, run.more(words) when Kit starts asking for more (or tries
+  // again), and run.stop (set while a request or a pause is under way) ends it.
   const ASST_MORE = 3;
   async function asstAnswer(payload, run) {
     let text = '';
     let tokens = 0;
-    for (let round = 0; ; round++) {
+    let rounds = 0;
+    let tries = 0;
+    for (;;) {
       const before = text;
       run.onText = (t) => run.show(before + t);
-      const messages = round ? asstCarryOn(payload.messages, text) : payload.messages;
+      const messages = text ? asstCarryOn(payload.messages, text) : payload.messages;
       const res = await asstApi({ model: asstOpt('model'), system: payload.system, messages }, asstKey(), run);
       tokens += res.tokens || 0;
-      if (!res.ok) return { ok: false, error: res.error, text: before + (res.partial || ''), tokens };
+      if (!res.ok) {
+        text = before + (res.partial || '');
+        if (!res.dropped || run.stopped || tries >= asstWait.retry.length) return { ok: false, error: res.error, text, tokens };
+        run.show(text);
+        run.more('The connection dropped. Trying again…', true);
+        await asstPause(asstWait.retry[tries++], run);
+        if (run.stopped) return { ok: true, stopped: true, text, tokens };
+        continue;
+      }
       text = before + res.text;
       if (res.stopped || run.stopped) return { ok: true, stopped: true, text, tokens };
-      if (!res.cut || round >= ASST_MORE) return { ok: true, text, tokens, cut: res.cut };
+      if (!res.cut || rounds >= ASST_MORE) return { ok: true, text, tokens, cut: res.cut };
+      rounds++;
       run.show(text);
       run.more();
     }
+  }
+  // A pause before trying again, which Stop cuts short.
+  function asstPause(ms, run) {
+    return new Promise((go) => {
+      const end = () => {
+        clearTimeout(t);
+        run.stop = null;
+        go();
+      };
+      const t = setTimeout(end, ms);
+      run.stop = end;
+    });
   }
   // The request that picks up a cut-off reply: the same conversation, with the reply so far in your last message.
   function asstCarryOn(messages, sofar) {
@@ -1912,6 +1968,20 @@
         return h('div', { class: 'asst-msg claude dim', text: item.text || 'Thinking…' });
       case 'tokens':
         return h('div', { class: 'asst-msg tokens', text: item.text });
+      case 'quiet':
+        // A long request (a big tool, say) can be quiet for minutes. Waiting is the default; nothing ends it but Stop.
+        return h(
+          'div',
+          { class: 'asst-card quiet' },
+          h('div', { class: 'asst-ctitle', text: 'Still working…' }),
+          h('div', { class: 'asst-cnote', text: 'Nothing has arrived from Claude for a while, but the connection is still open. Kit keeps waiting.' }),
+          h(
+            'div',
+            { class: 'asst-row' },
+            h('button', { class: 'b acc', type: 'button', onclick: () => item.keep() }, 'Keep waiting'),
+            h('button', { class: 'b', type: 'button', title: 'End the reply and keep what has arrived', onclick: () => item.stop() }, 'Stop')
+          )
+        );
       case 'error':
         return h('div', { class: 'asst-msg err', text: item.text });
       case 'reject':
@@ -2636,10 +2706,15 @@
     };
     // The reply shows in one message that grows as it arrives. It is read for cards only once it is complete.
     const bubble = { kind: 'claude', text: '' };
-    let more = null; // the "Continuing…" line, while Kit asks for the rest of a long reply
+    let more = null; // the "Continuing…" line, while Kit asks for the rest of a long reply (or tries again)
+    let quiet = null; // the "Still working…" card, while nothing has arrived for a while
     const run = { stopped: false, stop: null };
     run.show = (sofar) => {
       if (!sofar) return;
+      if (more && more.retry && sofar !== bubble.text) {
+        asstDrop(more, tab); // words are arriving again, so "Trying again…" has done its job
+        more = null;
+      }
       const body = tab === asst.tab ? asst.el.body : null;
       const atEnd = !body || body.scrollHeight - body.scrollTop - body.clientHeight < 40;
       bubble.text = sofar;
@@ -2655,9 +2730,31 @@
       if (body && atEnd) body.scrollTop = body.scrollHeight; // follow the reply, unless you scrolled up to read
       mark();
     };
-    run.more = () => {
+    run.more = (words, retry) => {
       asstDrop(thinking, tab);
-      if (!more) asstPush((more = { kind: 'thinking', text: 'Continuing…' }), tab);
+      if (more) asstDrop(more, tab);
+      asstPush((more = { kind: 'thinking', text: words || 'Continuing…', retry: !!retry }), tab);
+    };
+    // Nothing at all has arrived for a while. The reply goes on waiting; the card only offers a way out.
+    run.onQuiet = (keep) => {
+      if (quiet) asstDrop(quiet, tab);
+      asstPush(
+        (quiet = {
+          kind: 'quiet',
+          keep: () => {
+            asstDrop(quiet, tab);
+            quiet = null;
+            keep();
+          },
+          stop: () => asstStop(tab),
+        }),
+        tab
+      );
+      mark();
+    };
+    run.onAlive = () => {
+      if (quiet) asstDrop(quiet, tab);
+      quiet = null;
     };
     tab.busy = true;
     tab.run = run;
@@ -2667,6 +2764,7 @@
       tab.run = null;
       asstDrop(thinking, tab);
       if (more) asstDrop(more, tab);
+      if (quiet) asstDrop(quiet, tab);
       const said = res.text.trim();
       const save = (entries) => {
         if (!tab.gone) asstRecord(chatId, entries);

@@ -3,6 +3,11 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.29.0 (2026-12-01)
+The Claude chat no longer gives up with "Claude took too long to answer". It keeps waiting as long as the connection
+is alive; after a long quiet stretch it shows "Still working…" with Keep waiting and Stop, and if the connection drops
+it tries again by itself and carries on from what had already arrived. Only Stop ends a reply early.
+
 ## 1.28.0 (2026-12-01)
 You can now give the Claude chat files: drag PDFs, pictures (PNG, JPG, GIF, WebP) or plain text files onto the chat,
 or press the new paperclip button. They show as small chips above the message box and go with your next message;

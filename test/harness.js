@@ -31,7 +31,8 @@
 // Besides the usual results it may return { fail: true } (no connection) or add { delay: ms }. Like the real thing, it is
 // not held back by the page's own security rules. Set window.__gmMaxTimeout (ms) in the page to make requests give up sooner.
 // A streamed answer: return { status, chunks: ['…', '…'], gap: ms } and each chunk is delivered in turn through onprogress
-// (responseText is everything so far), then onload. With hang: true the answer never ends (until it is aborted).
+// (responseText is everything so far), then onload. With hang: true the answer never ends (until it is aborted);
+// with drop: true the connection breaks after the last chunk (onerror instead of onload).
 // GM_xmlhttpRequest returns { abort() }, which stops delivery and calls onabort, as Tampermonkey's does.
 //
 // More launch options (all optional):
@@ -148,7 +149,8 @@ const shim = (errorsToNode) => `const G = {};
           sofar += r.chunks[n++];
           if (typeof d.onprogress === 'function') d.onprogress({ status: r.status, readyState: 3, responseText: sofar });
           timer2 = apply(later, window, [step, r.gap || 30]);
-        } else if (!r.hang) finish('onload', { status: r.status, responseText: sofar });
+        } else if (r.drop) finish('onerror', {});
+        else if (!r.hang) finish('onload', { status: r.status, responseText: sofar });
       };
       step();
     };
@@ -283,7 +285,7 @@ async function launch(opts) {
       if (res === null || res === undefined) res = { status: 404, body: 'not found' };
       if (typeof res === 'string') res = { body: res };
       if (res.delay) await new Promise((r) => setTimeout(r, res.delay));
-      const answer = res.fail ? { fail: true } : Array.isArray(res.chunks) ? { status: res.status || 200, chunks: res.chunks, gap: res.gap, hang: !!res.hang } : { status: res.status || 200, responseText: typeof res.body === 'string' ? res.body : JSON.stringify(res.body === undefined ? '' : res.body) };
+      const answer = res.fail ? { fail: true } : Array.isArray(res.chunks) ? { status: res.status || 200, chunks: res.chunks, gap: res.gap, hang: !!res.hang, drop: !!res.drop } : { status: res.status || 200, responseText: typeof res.body === 'string' ? res.body : JSON.stringify(res.body === undefined ? '' : res.body) };
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify(answer) }).catch(() => {});
     }
     let res = opts.route ? await opts.route(u, request) : null;

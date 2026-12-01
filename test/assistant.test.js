@@ -753,7 +753,7 @@ function routeFor(api, extraPages) {
   check('[key] should an error ever repeat the key, it is blanked out before it is shown', (await fail({ status: 400, body: { error: { message: 'Bad header: Bearer ' + KEY } } })) === 'Claude returned an error (400): Bad header: Bearer [key removed]' && !(await keyInPage()));
   check('[error] no connection', (await fail({ fail: true })) === 'Could not reach Claude. Check your connection and try again.');
   await ev(() => { window.__gmMaxTimeout = 300; });
-  check('[error] too slow', (await fail({ delay: 1200, status: 200, body: reply('late').body })) === 'Claude took too long to answer. Try again.');
+  check('[error] a request the browser gave up on before anything arrived reads as no connection (no "took too long")', (await fail({ delay: 1200, status: 200, body: reply('late').body })) === 'Could not reach Claude. Check your connection and try again.');
   await ev(() => { window.__gmMaxTimeout = 0; });
   check('[error] after a failure your words are put back in the box to send again', (await input.inputValue()) === 'please try');
   await t.wait(1100);
