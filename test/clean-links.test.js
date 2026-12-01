@@ -55,7 +55,7 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Shop</titl
 
   // menu: the tool is listed, options show, switching it off stops it
   await t.expand('clean-links');
-  t.check('menu lists the tool with its shortcut and three options', (await t.row('clean-links').locator('.keychip').count()) === 1 && (await t.row('clean-links').locator('.tbody .line').count()) === 5, await t.row('clean-links').locator('.tbody .line').count());
+  t.check('menu lists the tool with its shortcut and three options (plus the Name row of its Settings, since 1.25.0)', (await t.row('clean-links').locator('.keychip').count()) === 1 && (await t.row('clean-links').locator('.tbody .line').count()) === 6, await t.row('clean-links').locator('.tbody .line').count());
   await t.shot('clean-links-menu.png');
   await t.toggleTool('clean-links');
   t.check('switching it off is saved', t.settings().tools['clean-links'].on === false, t.settings());
