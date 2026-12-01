@@ -22,6 +22,9 @@ not a programmer. He installs Kit from `kit.user.js` in this repository, and Tam
    the session, say so plainly, run `node build.js` (it checks syntax), and do not claim the change was tested.
 
 ## Releasing (every change the owner should receive)
+0. Several Claude sessions may work on Kit at the same time. Before raising the version, fetch the newest `main`
+   (`git fetch --depth=20 origin main`) and rebase onto it; use a version higher than the one on `main`, and fetch
+   again right before pushing.
 1. Raise `@version` in `src/00-header.txt` (Tampermonkey only updates to a higher number). Keep the update lines.
 2. `node build.js`, then copy `dist/kit.user.js` over `kit.user.js`.
 3. Commit source and `kit.user.js` together and push to `main`. If pushing to `main` is refused, push a branch, open a
