@@ -215,7 +215,7 @@ async function top(check) {
   check('[top] switched off in the menu, every key is the site\'s again, the badge is gone from Kit\'s interface, and it stays off after a reload', t.settings().tools['video-keys'].on === false && J(offNow.v) === J(was) && J(offNow.keys) === J(heardAll(['KeyJ', 'KeyS', 'KeyR', 'KeyG', 'KeyX', 'KeyZ', 'KeyP'])) && offNow.badge === 0 && (await x.video()).rate === 1 && (await x.video()).t === 0 && J(await x.keys()) === J(heardAll(['KeyJ', 'KeyX'])), { offNow, v: await x.video() });
   await t.toggleTool('video-keys');
   row = await t.expand('video-keys');
-  await row.locator('.tbody > .line', { hasText: 'Use on learn.test' }).locator('.sw').click();
+  await row.locator('.tbody .tset > .line', { hasText: 'Use on learn.test' }).locator('.sw').click();
   await t.wait(100);
   await t.closeMenu();
   await page.locator('#head').click();
@@ -637,7 +637,7 @@ async function speed(check) {
   await page.locator('#head').click();
   await x.press('KeyD');
   const row2 = await t.expand('video-keys');
-  await row2.locator('.tbody > .line', { hasText: 'Remember speed per site' }).locator('.sw').click();
+  await row2.locator('.tbody .tset > .line', { hasText: 'Remember speed per site' }).locator('.sw').click();
   await t.wait(120);
   await t.closeMenu();
   await page.locator('#head').click();
@@ -882,7 +882,7 @@ async function off(check) {
   // off for the site in the address bar only: the frame from another site keeps its hands off as well
   await t.toggleTool('video-keys');
   const row = await t.expand('video-keys');
-  await row.locator('.tbody > .line', { hasText: 'Use on learn.test' }).locator('.sw').click();
+  await row.locator('.tbody .tset > .line', { hasText: 'Use on learn.test' }).locator('.sw').click();
   await t.wait(150);
   await t.closeMenu();
   await page.reload();
@@ -897,7 +897,7 @@ async function off(check) {
   check('[off] switched off for the site in the address bar only: inside a frame from another site the keys are that frame\'s own, and the remembered speed is not put on its video', J(t.settings().tools['video-keys'].sitesOff) === J(['learn.test']) && siteOff.v.rate === 1 && siteOff.v.t === 0 && J(siteOff.keys) === J(heardAll(['KeyD', 'KeyX'])) && siteOff.kept['learn.test'] === 1.1, siteOff);
   // Kit paused for the site
   await page.locator('#head').click();
-  await (await t.expand('video-keys')).locator('.tbody > .line', { hasText: 'Use on learn.test' }).locator('.sw').click();
+  await (await t.expand('video-keys')).locator('.tbody .tset > .line', { hasText: 'Use on learn.test' }).locator('.sw').click();
   await t.wait(150);
   await g.locator('#pad').click({ position: { x: 4, y: 4 } });
   await x.press('KeyD');

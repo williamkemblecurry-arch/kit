@@ -185,7 +185,7 @@ async function notes(check) {
 
   // the option: do not pause
   const row = await t.expand('video-notes');
-  await row.locator('.tbody > .line', { hasText: 'Pause the video while I type a note' }).locator('.sw').click();
+  await row.locator('.tbody .tset > .line', { hasText: 'Pause the video while I type a note' }).locator('.sw').click();
   await t.wait(120);
   await t.closeMenu();
   await page.locator('#head').click();
@@ -518,7 +518,7 @@ async function keys(check) {
 
   // changing the keys
   let row = await t.expand('video-notes');
-  check('[keys] its part of the menu lists the two shortcuts, the option and the switch for this site', J(await row.locator('.keychip').allTextContents()) === J(['Alt+Shift+N', 'N']) && (await row.locator('.tbody > .line').count()) === 4, [await row.locator('.keychip').allTextContents(), await row.locator('.tbody > .line').count()]);
+  check('[keys] its part of the menu lists the two shortcuts, the option and the switch for this site', J(await row.locator('.keychip').allTextContents()) === J(['Alt+Shift+N', 'N']) && (await row.locator('.tbody > .tset > .line').count()) === 5, [await row.locator('.keychip').allTextContents(), await row.locator('.tbody > .tset > .line').count()]);
   await row.locator('.keychip').nth(0).click();
   await page.keyboard.press('Alt+Shift+KeyJ');
   await t.wait(120);
@@ -612,7 +612,7 @@ async function off(check) {
   const backOn = { shown: await n.shown(), rows: await n.rows() };
   await page.keyboard.press('Escape');
   const row = await t.expand('video-notes');
-  await row.locator('.tbody > .line', { hasText: 'Use on learn.test' }).locator('.sw').click();
+  await row.locator('.tbody .tset > .line', { hasText: 'Use on learn.test' }).locator('.sw').click();
   await t.wait(150);
   await t.closeMenu();
   await page.locator('#head').click();
