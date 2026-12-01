@@ -1080,6 +1080,25 @@
     return out;
   }
 
+  /* ---- a short question from another built-in tool (since 1.19.0; DEV.md "Asking Claude from a tool") ----
+     A tool that needs one answer from Claude (the Chinese reading helper) asks through these two, so the key is
+     still read in one place (asstKey), used in one place (asstApi, as the Authorization line) and never handed to
+     the tool. The request carries the tool's fixed instruction and its text, and nothing else: no page outline, no
+     manual of the tools, no chat history. The answer comes back as plain text, with any copy of the key blanked out. */
+  // Is a key saved? The tool learns yes or no, never the key.
+  const kitClaudeReady = () => asstKey() !== '';
+  // Resolves { ok: true, text } or { ok: false, error } (error in plain words), or { ok: false, noKey: true }.
+  // `model` must be one Kit offers; anything else uses the chat's own choice.
+  function kitClaudeAsk(instruction, text, model) {
+    const key = asstKey();
+    if (!key) return Promise.resolve({ ok: false, noKey: true, error: 'No Claude API key is saved.' });
+    if (typeof instruction !== 'string' || typeof text !== 'string' || !text) return Promise.resolve({ ok: false, error: 'Nothing to ask.' });
+    const use = ASST_MODELS.some((m) => m[0] === model) ? model : asstOpt('model');
+    return asstApi({ model: use, system: instruction.slice(0, 20000), messages: [{ role: 'user', content: text.slice(0, 20000) }] }, key).then((r) =>
+      r.ok ? { ok: true, text: r.text } : { ok: false, error: r.error || 'Claude did not answer.' }
+    );
+  }
+
   /* ---- reading Claude's answer ---- */
   const asstTag = (block, name) => {
     const m = new RegExp('<' + name + '>([\\s\\S]*)</' + name + '>', 'i').exec(block);

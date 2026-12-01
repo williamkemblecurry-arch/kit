@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.18.0
+// @version      1.19.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -121,6 +121,10 @@
   DUE SOON  (Alt+Shift+D)
   While you are on your Canvas site Kit asks Canvas, with your login and on that site only, what is due in all your
   courses, and the shortcut shows that list (overdue, today, tomorrow, the next 7 days, later) on any site.
+
+  CHINESE READING HELPER  (Alt+Shift+J)
+  Select Chinese text and click the small 拼音 bubble, or press the shortcut, for each word's pinyin and meaning and a
+  translation, looked up by Claude with your saved key (only the selected text is sent), plus a vocabulary list to copy for flashcards.
 
   HIGHLIGHTER  (Alt+Shift+Y)
   Select text and press the shortcut, or click the small bubble that appears, to highlight it in one of four colours

@@ -105,9 +105,9 @@ Kit.tool({
 Modifier shortcuts already taken (do not reuse): Alt+Shift+K and Ctrl+Shift+K (Kit menu), Alt+Shift+H and Ctrl+Shift+H
 (Hide and edit; the old separate Vanish script uses the same two), Alt+Shift+L (clean links), Alt+Shift+M (the Claude
 chat), Alt+Shift+N (Video notes), Alt+Shift+C (Copy with source), Alt+Shift+R (Citation maker), Alt+Shift+Q (Send to
-Claude), Alt+Shift+W (Page watcher), Alt+Shift+G (Grab all files), Alt+Shift+Y (Highlighter), Alt+Shift+U (Copy unlocker), Alt+Shift+S (Stay put), Alt+Shift+D (Due soon). On a
+Claude), Alt+Shift+W (Page watcher), Alt+Shift+G (Grab all files), Alt+Shift+Y (Highlighter), Alt+Shift+U (Copy unlocker), Alt+Shift+S (Stay put), Alt+Shift+D (Due soon), Alt+Shift+J (Chinese reading helper). On a
 Mac every Alt+Shift default also answers to Control+Shift with the same letter (see below), so there Control+Shift+K, H, L,
-M, N, C, R, Q, W, G, Y, U, S and D are taken too. Avoid Alt+Shift+T, B, A, I (browser shortcuts on
+M, N, C, R, Q, W, G, Y, U, S, D and J are taken too. Avoid Alt+Shift+T, B, A, I (browser shortcuts on
 Windows). Your spec lists yours. Menu keys taken (single keys that work only while Kit's menu is open): H, E, F, C
 (Hide and edit). Single keys taken while a video is on the page, and never while typing: D, S, R, G, X, Z, P (Video
 keys) and N (Video notes); with no video they go to the site untouched.
@@ -177,6 +177,20 @@ A tool may put a few functions at `Kit.api.<its id>` in `start` for other parts 
 in its stop function. Callers must cope with the entry being absent. The chat uses this for hiding rules: when a tool with
 id `vanish` is running and `Kit.api.vanish` has `addRule(sel)`, `addWord(text)`, `validSel(sel)`, `coversPage(sel)` and
 `cleanWord(text)`, Claude may propose hide rules and word rules, which are handed to those functions on a click.
+
+### Asking Claude from a tool (`kitClaudeAsk`, since 1.19.0, rarely needed)
+
+A built-in tool that needs one short answer from Claude (the Chinese reading helper does) uses the chat's own
+connection through two core functions in `src/20-assistant.js`, never a copy of its own. The key stays where it is: read
+in one place, sent only as the Authorization line, and never handed to the tool.
+
+| Call | What it does |
+|---|---|
+| `kitClaudeReady()` | true when an API key is saved in the Claude chat. Says yes or no, never the key |
+| `kitClaudeAsk(instruction, text, model)` | one request: `instruction` (fixed, written in the tool) as the system text and `text` as the only message, nothing else (no page outline, no manual, no chat history). `model` must be one the chat offers, else the chat's own choice is used. Resolves `{ ok: true, text }`, `{ ok: false, error }` (plain words) or `{ ok: false, noKey: true }` |
+
+Send only what the user chose to send, say so in the tool's interface, treat the answer as untrusted text (check its
+shape, show it with `text:` only), and ask only on a real click or key press.
 
 ## The `ctx` object
 
