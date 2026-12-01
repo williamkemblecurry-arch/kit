@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.16.0
+// @version      1.17.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -137,6 +137,10 @@
   COPY UNLOCKER  (Alt+Shift+U)
   On a site that blocks copying, pasting, right-click or selecting text, press the shortcut to unlock that site for
   good (press it again to lock it again); only the sites you unlock are changed.
+
+  STAY PUT  (Alt+Shift+S)
+  Keeps a page from scrolling by itself while new text arrives (a chat answer being written), so it only scrolls when
+  you scroll it; it is on for claude.ai from the start, and the shortcut switches it on or off for any other site.
 
   VIDEO KEYS AND VIDEO NOTES
   While a video is on the page, also one inside an embedded player (a frame):
