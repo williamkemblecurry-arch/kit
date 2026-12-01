@@ -741,7 +741,7 @@ async function modes(check) {
   await t.openMenu();
   const names = await t.ui('.menu .tool .tname').allTextContents();
   await t.closeMenu();
-  check('[modes] (this part ran the whole script as shipped: the menu lists every tool)', J(names) === J(['Claude', 'Citation maker', 'Clean links', 'Copy with source', 'Copy unlocker', 'Due soon', 'Form saver', 'Grab all files', 'Highlighter', 'Resume reading', 'Send to Claude', 'Site timer', 'Stay put', 'Hide and edit', 'Video keys', 'Video notes', 'Page watcher']), names);
+  check('[modes] (this part ran the whole script as shipped: the menu lists every tool)', J(names) === J(['Claude', 'Citation maker', 'Clean links', 'Copy with source', 'Copy unlocker', 'Due soon', 'Form saver', 'Grab all files', 'Highlighter', 'Resume reading', 'Send to Claude', 'Site timer', 'Stay put', 'Hide and edit', 'Video keys', 'Video notes', 'Page watcher', 'Chinese reading helper']), names);
   check('[modes] no uncaught errors', await noErrors(t));
   await t.browser.close();
 }
