@@ -10,6 +10,7 @@
 //   4. The Claude chat with the real tool.
 //   5. Kit in a real separate world, driven by coordinates and the keyboard.
 //   6. Pictures of the tool at work (test/shots/vanish-*.png).
+//   7. Filters from other sites: copying hides and words from one site to another (part "copy").
 // The standalone script is only read, never changed: test/fixtures/vanish-1.2.1.user.js
 const { launch } = require('./harness');
 const { route, helpers } = require('./vanish-helpers');
@@ -199,7 +200,7 @@ async function imported(check, fileA) {
   check('[import] the style rule restyles', (await x.css('header strong', 'zoom')) === '1.3' && (await x.css('header strong', 'color')) === 'rgb(255, 0, 0)', [await x.css('header strong', 'zoom'), await x.css('header strong', 'color')]);
   check('[import] the word hides its post, and "remove just the word" takes the word out of the text', (await x.disp('li.card.sponsored')) === 'none' && (await text('ul.feed li.card:nth-of-type(3) p')) === 'Keeps kit.' && (await text('ul.feed li.card:nth-of-type(3) h3')) === 'bag', [await text('ul.feed li.card:nth-of-type(3) p'), await text('ul.feed li.card:nth-of-type(3) h3')]);
   check('[import] the every-website rule and word work here too', /blur/.test(await x.css('#cookie-bar', 'filter')) && (await x.disp('.widget.newsletter')) === 'none');
-  check('[import] the menu lists them: five rules here (one from the every-website list), three words', (await t.ui('.vanish-list .vanish-row:not(.vanish-wrow)').count()) === 5 && (await t.ui('.vanish-wrow').count()) === 3 && (await t.ui('.vanish-others summary').textContent()) === 'Other sites (1)', [await t.ui('.vanish-row').count(), await t.ui('.vanish-wrow').count()]);
+  check('[import] the menu lists them: five rules here (one from the every-website list), three words', (await t.ui('.vanish-list .vanish-row:not(.vanish-wrow)').count()) === 5 && (await t.ui('.vanish-wrow').count()) === 3 && (await t.ui('.vanish-others summary').textContent()) === 'Filters from other sites (1)', [await t.ui('.vanish-row').count(), await t.ui('.vanish-wrow').count()]);
   await t.shot('vanish-menu.png');
 
   await x.toastBtn('Undo').click();
@@ -690,7 +691,7 @@ async function chat(check) {
   const help = (/TOOL vanish "Hide and edit"[\s\S]*?How to use it: (.*)/.exec(manual) || [])[1] || '';
   check('[chat] the manual sent to Claude names the tool, with its shortcuts and the keys that work while the menu is open', manual.includes('TOOL vanish "Hide and edit"') && ['Shortcut. Open the Hide and edit menu (open): Alt+Shift+H', 'Shortcut. Open the Hide and edit menu (second shortcut) (open2): Ctrl+Shift+H', 'Shortcut. Hide mode, while the Kit menu is open (hide): H', 'Shortcut. Edit mode, while the Kit menu is open (edit): E', 'Shortcut. Focus mode, while the Kit menu is open (focus): F', 'Shortcut. Clear pop-ups, while the Kit menu is open (popups): C'].every((s) => manual.includes(s)), manual.split('\n').filter((l) => /Shortcut\./.test(l)));
   check('[chat] and its actions: the four modes, peek and undo', ['Action. Hide mode (hide)', 'Action. Edit mode (edit)', 'Action. Focus mode (focus)', 'Action. Clear pop-ups (popups)', 'Action. Peek at what is hidden (peek)', 'Action. Undo the last change (undo)'].every((s) => manual.includes(s)), manual.split('\n').filter((l) => /Action\./.test(l)));
-  check('[chat] and its help: how to open it, the modes and their keys, hide by word, peek, export and import; about 1,200 characters, with none of the changeable shortcuts written into it', help.length > 900 && help.length <= 1250 && ['Hide mode:', 'Edit mode:', 'Focus mode:', 'Clear pop-ups', 'Hide by word:', 'remove just the word', 'peeks at what is hidden', 'Export and Import', 'Open it with its shortcut', 'S switches', 'Z undoes', 'M opens the menu', 'T moves the bar'].every((s) => help.includes(s)) && !/Alt\+|Ctrl\+|Shift\+H|Option/.test(help), { length: help.length });
+  check('[chat] and its help: how to open it, the modes and their keys, hide by word, peek, export and import; about 1,200 characters, with none of the changeable shortcuts written into it', help.length > 900 && help.length <= 1350 && ['Hide mode:', 'Edit mode:', 'Focus mode:', 'Clear pop-ups', 'Hide by word:', 'remove just the word', 'peeks at what is hidden', 'Export and Import', 'Open it with its shortcut', 'S switches', 'Z undoes', 'M opens the menu', 'T moves the bar'].every((s) => help.includes(s)) && !/Alt\+|Ctrl\+|Shift\+H|Option/.test(help), { length: help.length });
   check('[chat] with the tool running, Claude is told it can propose hide rules and word rules', manual.includes('Hide something here: <kit-hide>') && manual.includes('<kit-word><word>'));
 
   check('[chat] a hide card shows the selector and what it matches, checked by the real tool', (await last('.hide').locator('.asst-ctitle').textContent()) === 'Hide rule' && (await last('.hide').locator('.asst-sel').textContent()) === '#ad-banner' && /1 match on this page\./.test(await last('.hide').textContent()) && site().rules.length === 0);
@@ -887,19 +888,96 @@ async function pictures(check) {
   await t.browser.close();
 }
 
+// 7. Filters from other sites (1.32.0): copy ticked ones, all of them, or one dragged onto this site's list.
+const COPY_DATA = {
+  v: 1,
+  sites: {
+    'feed.test': {
+      rules: [
+        { id: 'c1', sel: '#cookie-bar', mode: 'hide', on: true, fp: { tag: 'div', txt: 'We use cookies. Accept', w: 300, h: 30, path: '/' }, alt: ['div#cookie-bar'] },
+        { id: 'c2', sel: '#gone-here', mode: 'blur', on: true },
+        { id: 'c3', sel: '#ad-banner', mode: 'hide', on: true },
+      ],
+      words: [
+        { id: 'cw1', text: 'sale', on: true, act: 'text' },
+        { id: 'cw2', text: 'Careers', on: true },
+      ],
+    },
+    'shop.test': { rules: [{ id: 'h1', sel: '#ad-banner', mode: 'hide', on: true }], words: [] },
+  },
+};
+
+async function copying(check) {
+  const t = await launch({ tools: ['vanish'], route: testRoute({ calls: [], queue: [] }), GM: { 'kit:data:vanish': J(COPY_DATA) } });
+  const { page } = t;
+  const x = helpers(t);
+  await page.goto('http://shop.test/');
+  await x.panelKey();
+  await t.wait(150);
+  await t.ui('.vanish-others summary').click();
+  await t.ui('.vanish-oh', { hasText: 'feed.test' }).click();
+  await t.wait(100);
+  const row = (text) => t.ui('.vanish-crow', { hasText: text });
+  const rows = await t.kit.texts('.vanish-crow');
+  check(
+    '[copy] the other site opens to its five filters, each described plainly, and the one already here is marked',
+    (await t.ui('.vanish-others summary').textContent()) === 'Filters from other sites (1)' && rows.length === 5 && /Clicked: “We use cookies\. Accept”/.test(rows[0]) && /Word: removes just the word/.test(rows[3]) && /already here/.test(rows[2]) && (await row('#ad-banner').locator('input').isDisabled()),
+    rows
+  );
+
+  // tick two, copy them; then change the copy here and the original stays as it was
+  await row('We use cookies').locator('input').check();
+  await row('sale').locator('input').check();
+  await t.ui('.vanish-ocopy .b', { hasText: 'Copy ticked' }).click();
+  await t.wait(150);
+  const here = () => x.store().sites['shop.test'];
+  const feed = () => x.store().sites['feed.test'];
+  const cookieRule = here().rules.find((r) => r.sel === '#cookie-bar');
+  check('[copy] "Copy ticked" copies just those two, as new filters of this site, and the cookie bar is hidden', !!cookieRule && cookieRule.id !== 'c1' && !cookieRule.fp && here().words.length === 1 && here().words[0].act === 'text' && (await x.disp('#cookie-bar')) === 'none', here());
+  await x.rowOf('#cookie-bar').locator('button[title="Delete this rule"]').click();
+  await t.wait(120);
+  check('[copy] deleting the copy here leaves the original on the other site alone', !here().rules.some((r) => r.sel === '#cookie-bar') && J(feed()) === J(COPY_DATA.sites['feed.test']), feed());
+
+  // drag one filter onto this site's list
+  const src = row('Careers');
+  await src.scrollIntoViewIfNeeded();
+  const a = await src.boundingBox();
+  const b = await t.ui('.vanish-here').boundingBox();
+  const to = { x: b.x + b.width / 2, y: Math.max(b.y + 10, Math.min(b.y + b.height / 2, 780)) };
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2 - 20, { steps: 4 });
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  const lit = await t.kit.count('.vanish-here.vanish-drop.over');
+  await page.mouse.up();
+  await t.wait(150);
+  check('[copy] dragging a word onto this site\'s list copies it (the list lights up while it is held over it)', lit === 1 && here().words.some((w) => w.text === 'Careers') && (await t.kit.count('.vanish-here.vanish-drop')) === 0, [lit, here().words]);
+
+  // copy all: what is already here is skipped; a copied hide that finds nothing here is named, and can go again
+  await t.ui('.vanish-ocopy .b', { hasText: 'Copy all' }).click();
+  await t.wait(150);
+  const said = (await x.toasts()).pop() || '';
+  check('[copy] "Copy all" adds the rest, skips the three already here, and warns that one copied hide matches nothing', /Copied 2 filters from feed\.test\. Skipped 3 already here\. One copied hide matches nothing on this page\./.test(said) && here().rules.length === 3, [said, here().rules]);
+  await x.toastBtn('Remove it').click();
+  await t.wait(150);
+  check('[copy] its "Remove it" button takes that copy away again, and the original stays', !here().rules.some((r) => r.sel === '#gone-here') && here().rules.length === 2 && J(feed()) === J(COPY_DATA.sites['feed.test']) && t.pageErrors.length === 0, [here(), t.pageErrors]);
+  await t.shot('vanish-copy.png');
+  await t.browser.close();
+}
+
 (async () => {
   const results = { pass: 0, fail: 0 };
   const check = (name, ok, detail) => {
     results[ok ? 'pass' : 'fail']++;
     console.log((ok ? 'PASS  ' : 'FAIL  ') + name + (!ok && detail !== undefined ? '   -> ' + JSON.stringify(detail) : ''));
   };
-  // Every part runs unless one is named:  node test/vanish-kit.test.js keys   (move, switches, keys, chat, apart, pictures)
+  // Every part runs unless one is named:  node test/vanish-kit.test.js keys   (move, switches, keys, chat, apart, pictures, copy)
   const only = process.argv[2];
   if (!only || only === 'move') {
     const fileA = await moving(check);
     if (fileA) await imported(check, fileA);
   }
-  for (const [name, part] of [['switches', switches], ['keys', keys], ['chat', chat], ['apart', apart], ['pictures', pictures]]) if (!only || only === name) await part(check);
+  for (const [name, part] of [['switches', switches], ['keys', keys], ['chat', chat], ['apart', apart], ['pictures', pictures], ['copy', copying]]) if (!only || only === name) await part(check);
   console.log('\n' + results.pass + ' / ' + (results.pass + results.fail) + ' checks passed');
   process.exit(results.fail ? 1 : 0);
 })().catch((e) => {

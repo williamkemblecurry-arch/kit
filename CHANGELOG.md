@@ -3,6 +3,12 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.32.0 (2026-12-02)
+Hide and edit can copy your filters from one site to another. In its part of the menu, open "Filters from other sites",
+open a site, and tick some and click "Copy ticked to this site", click "Copy all to this site", or drag one onto this
+site's list. Copies belong to this site only, ones already here are skipped, and if a copied hide finds nothing on the
+page you are told, with a button to remove it again.
+
 ## 1.31.0 (2026-12-01)
 The Claude chat has two small lists under the message box: Model (Sonnet 5.5, Haiku 5.5, Opus 5.5, Fable 5.2) and Effort
 (Low, Medium, High: how much Claude thinks before answering; low is faster and cheaper, high slower and more careful).

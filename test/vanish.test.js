@@ -334,7 +334,7 @@ const tally = { same: 0, adapted: 0 };
   await page.waitForTimeout(150);
   const st = store();
   same('import merges rules back in', (st.sites['shop.test'] || { rules: [] }).rules.length === 4 && st.sites['other.test'].rules.length === 1 && !st.sites['__proto__x'], Object.fromEntries(Object.entries(st.sites).map(([k, v]) => [k, v.rules.map((r) => r.sel)])));
-  same('other sites listed in the panel', (await t.ui('.vanish-others summary').textContent()) === 'Other sites (1)');
+  same('other sites listed in the panel', (await t.ui('.vanish-others summary').textContent()) === 'Filters from other sites (1)');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(60);
   adapted('Esc closes the panel', !(await panel.isVisible()) && !(await menuShown()));
