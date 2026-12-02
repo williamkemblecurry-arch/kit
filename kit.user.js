@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.32.0
+// @version      1.33.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -243,7 +243,7 @@
       const v = typeof GM_info === 'object' && GM_info && GM_info.script ? GM_info.script.version : null;
       if (typeof v === 'string' && /^[0-9][0-9A-Za-z.+-]{0,30}$/.test(v)) return v;
     } catch (_) {}
-    return '1.32.0';
+    return '1.33.0';
   })();
   const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
   // The version of Kit that is installed (since 1.21.0): what Tampermonkey says, else the one build.js wrote in.
@@ -516,7 +516,8 @@
         bag.dispose.push(() => target.removeEventListener(type, fn, opts));
       },
       onKey(keyId, handler) {
-        bag.keys.set(keyId, handler);
+        // A panel of this tool that is minimized comes back on the tool's shortcut, instead of the key's usual job.
+        bag.keys.set(keyId, (e) => (miniKey(def.id, keyId) ? undefined : handler(e)));
       },
       keyLabel(keyId) {
         const k = (def.keys || []).find((x) => x.id === keyId);
@@ -559,7 +560,7 @@
         bag.dispose.push(fn);
       },
       onEsc(fn) {
-        const off = pushEsc(fn);
+        const off = pushEsc(fn, def.id);
         bag.dispose.push(off);
         return off;
       },
@@ -676,10 +677,27 @@
         },
         // Makes one of the tool's floating pieces a window the user can move and resize (see uiWindow in CORE 4).
         // Its place is saved under the tool's id (or o.id), and it is let go of when the tool stops.
+        // It also gets a "–" button in its title bar (see uiMini in CORE 4), unless o.minimize is false;
+        // o.minimize may be { el, bar, name }: the part that is hidden, where the button goes, the widget's name.
         window(el, o) {
-          const win = uiWindow(el, Object.assign({ id: def.id }, o || {}));
+          o = o || {};
+          const win = uiWindow(el, Object.assign({ id: def.id }, o));
           bag.dispose.push(() => win.off());
+          if (o.minimize !== false) {
+            const mo = o.minimize && typeof o.minimize === 'object' ? o.minimize : {};
+            const mini = uiMini(mo.el || el, { id: 'win:' + String(o.id || def.id), owner: def.id, name: mo.name || (() => toolName(def)), bar: mo.bar || o.handle || el });
+            bag.dispose.push(() => mini.off());
+            Object.assign(win, { minimize: mini.min, restore: mini.restore, minimized: mini.is });
+          }
           return win;
+        },
+        // A "–" button for a floating piece that is not a window (a pill, the command palette): see uiMini in CORE 4.
+        // o: { bar (where the button goes), end, name, id }. Returns { min(), restore(), is(), off() }.
+        minimize(el, o) {
+          o = o || {};
+          const mini = uiMini(el, { id: 'pc:' + def.id + ':' + String(o.id || 'panel'), owner: def.id, name: o.name || (() => toolName(def)), bar: o.bar || el, end: !!o.end });
+          bag.dispose.push(() => mini.off());
+          return mini;
         },
         // Room kept free along the bottom edge (for a bar of the tool's own): messages and the chat move up by this much.
         lift(px) {
@@ -803,6 +821,7 @@
     up: 'M6 15l6-6 6 6',
     down: 'M6 9l6 6 6-6',
     back: 'M15 6l-6 6 6 6',
+    minus: 'M6 12h12',
   };
 
   const BASE_CSS = [
@@ -831,6 +850,16 @@
     '[data-kit-text] button,[data-kit-text] button *{-webkit-user-select:none;user-select:none;cursor:pointer}',
     '.root.dragging,.root.dragging *{-webkit-user-select:none!important;user-select:none!important}',
     '.view{position:fixed;inset:0;visibility:hidden;pointer-events:none}',
+    /* minimized panels: hidden where they are, with a widget each in the top-left corner (see uiMini in CORE 4) */
+    '[data-kit-min]{display:none!important}',
+    '.kit-minb{width:24px;height:24px}',
+    '.minis{position:fixed;top:12px;left:12px;z-index:7;display:flex;flex-flow:column wrap;align-items:flex-start;align-content:flex-start;gap:6px;max-height:calc(100vh - 24px);pointer-events:none}',
+    '.mini{pointer-events:auto;display:flex;align-items:center;gap:8px;max-width:260px;padding:5px 5px 5px 12px;border-radius:11px;color:var(--fg);animation:rise .18s ease-out}',
+    '.mini-name{flex:1;min-width:0;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.mini-back{padding:4px 9px;font-size:12px}',
+    '.minis.lt{--fg:#1c2226;--mute:#5b666e;--bg:rgba(250,251,252,.97);--raise:rgba(0,0,0,.045);--raise2:rgba(0,0,0,.09);--line:rgba(0,0,0,.13);--focus:#2463c9;color-scheme:light}',
+    '.minis.lt .mini{box-shadow:0 8px 26px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.08)}',
+    '.mini-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px rgba(79,209,197,.25)}',
     /* shared pieces any tool may use */
     '.card{background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 44px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.3);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4)}',
     '.b{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 10px;border-radius:9px;background:var(--raise);white-space:nowrap;transition:background .12s}',
@@ -1317,6 +1346,7 @@
   }
   // Every window back to where it started. Works without reaching any window (from Tampermonkey's toolbar menu).
   function winResetAll() {
+    miniRestoreAll(); // minimized panels come back too
     writeJson(LAYOUT_KEY, {});
     winLayout = {};
     winApplyAll();
@@ -1476,6 +1506,174 @@
     };
   }
 
+  /* ---- minimizing a window or panel (since 1.32.0) ----
+     Every window and panel of Kit's has a "–" button in its title bar. It hides the panel and puts a small widget
+     in the top-left corner of the screen: the panel's name and one Restore button, nothing else to click. Restore
+     brings the panel back exactly as it was (its place and size are not touched while it is away). The widgets
+     stack down from the corner, one under the other. The panel's own shortcut also brings it back, and "Put Kit's
+     windows back where they started" brings every one back. While a panel is minimized its Esc does nothing, so
+     Esc goes to the site. A panel its tool closes (or a tool that stops) takes its widget with it. Nothing about
+     it is saved: a page loaded again shows each panel as its tool does.
+     A record without an element (`tell`) stands for a panel of one of the person's own tools, which lives in the
+     page: Kit only shows its widget and tells the tool when Restore is pressed (see kit.panel in 20-assistant.js). */
+  const minis = new Map(); // id -> { id, owner, el, name, bar, btn, tell, min, widget, dot }
+  let miniWatch = null; // one watcher of Kit's interface, only while something is minimized
+  const miniName = (m) => String((typeof m.name === 'function' ? m.name() : m.name) || 'Panel');
+  // Is this panel minimized right now? (A panel its tool closed, or took away, no longer counts.)
+  const miniIs = (id) => {
+    const m = minis.get(id);
+    return !!(m && m.min);
+  };
+  function miniTray() {
+    ensureUi();
+    if (!ui.minis || !ui.minis.isConnected) {
+      ui.minis = h('div', { class: 'minis', role: 'region', 'aria-label': 'Minimized panels' });
+      ui.root.append(ui.minis);
+    }
+    miniLook();
+    return ui.minis;
+  }
+  // The widgets wear the menu's colours: its light or dark look, its accent, and any colours the person chose.
+  function miniLook() {
+    const t = ui.minis;
+    if (!t) return;
+    const cv = colourVars();
+    const light = cv ? cv.light : menuLight();
+    const acc = MENU_ACCENT[menuPref('accent')];
+    t.classList.toggle('lt', light);
+    t.style.setProperty('--acc', light ? acc[2] : acc[0]);
+    t.style.setProperty('--acc-ink', light ? acc[3] : acc[1]);
+    setColourVars(t, cv && cv.vars);
+  }
+  function miniMin(m) {
+    if (m.min) return;
+    if (m.el && (!m.el.isConnected || m.el.hidden)) return; // nothing on screen to minimize
+    m.min = true;
+    const name = miniName(m);
+    m.dot = h('span', { class: 'mini-dot', hidden: true, 'aria-label': 'New reply' });
+    m.widget = h(
+      'div',
+      { class: 'mini card', 'data-mini': m.id, title: name + ' is minimized' },
+      m.dot,
+      h('span', { class: 'mini-name', text: name }),
+      h('button', { class: 'b mini-back', type: 'button', title: 'Bring back ' + name, 'aria-label': 'Restore ' + name, onclick: () => miniRestore(m, true) }, icon(I.up, 13), 'Restore')
+    );
+    miniTray().append(m.widget);
+    if (m.el) {
+      if (m.el.contains(ui.shadow.activeElement)) ui.shadow.activeElement.blur();
+      m.el.setAttribute('data-kit-min', '');
+      if (!miniWatch) {
+        // A panel its tool hides or takes away while it is minimized: its widget goes too.
+        miniWatch = new MutationObserver(miniSweep);
+        miniWatch.observe(ui.root, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
+      }
+    }
+  }
+  // Brings a minimized panel back. `asked`: by its Restore button or its shortcut (a panel of the person's own
+  // tool is then told to show itself again).
+  function miniRestore(m, asked) {
+    if (!m.min) return false;
+    m.min = false;
+    if (m.widget) m.widget.remove();
+    m.widget = m.dot = null;
+    if (m.el) {
+      m.el.removeAttribute('data-kit-min');
+      for (const w of wins.values()) if (w.el === m.el || w.el.contains(m.el)) winApply(w); // its place, fitted to the screen as it is now
+    }
+    if (asked && m.tell) m.tell();
+    if (miniWatch && !Array.from(minis.values()).some((x) => x.min && x.el)) {
+      miniWatch.disconnect();
+      miniWatch = null;
+    }
+    return true;
+  }
+  function miniSweep() {
+    for (const m of Array.from(minis.values())) if (m.min && m.el && (!m.el.isConnected || m.el.hidden)) miniRestore(m, false);
+  }
+  // Brings back a panel by its id (a tool or the core opening it again). True if it was minimized.
+  const miniShow = (id) => {
+    const m = minis.get(id);
+    return !!m && miniRestore(m, true);
+  };
+  // A shortcut of `owner` was pressed: its minimized panels come back instead of the key doing its usual job.
+  // A key that works only while the menu is open is left alone.
+  function miniKey(owner, keyId) {
+    if (keyId) {
+      const def = allTools().find((d) => d.id === owner);
+      const k = def && (def.keys || []).find((x) => x.id === keyId);
+      if (k && k.menu) return false;
+    }
+    let any = false;
+    for (const m of Array.from(minis.values())) if (m.owner === owner && m.min) any = miniRestore(m, true) || any;
+    return any;
+  }
+  // Every minimized panel back (for "Put Kit's windows back where they started").
+  function miniRestoreAll() {
+    for (const m of Array.from(minis.values())) miniRestore(m, true);
+  }
+  // A dot on the widget: something new arrived while the panel was away (the chat's replies). It goes on Restore.
+  function miniDot(id) {
+    const m = minis.get(id);
+    if (m && m.min && m.dot) m.dot.hidden = false;
+  }
+  // Is every panel of this owner that could be seen minimized? Then its Esc is left to the site.
+  function miniQuiet(owner) {
+    if (!owner) return false;
+    let away = false;
+    for (const m of minis.values()) {
+      if (m.owner !== owner || !m.el) continue;
+      if (m.min) away = true;
+      else if (m.el.isConnected && !m.el.hidden && m.el.getClientRects().length) return false;
+    }
+    return away;
+  }
+  // Gives a window or panel its "–" button.
+  //   el    the panel (a record without one stands for a panel the core cannot reach: see `tell`)
+  //   o     { id, owner (a tool id, or 'menu'), name (text, or a function giving it), bar (where the button goes:
+  //           before the bar's last button, its close button, if it ends with one; at its very end with end: true),
+  //           tell (for a panel without el) }
+  // Returns { min(), restore(), is(), off() }.
+  function uiMini(el, o) {
+    ensureUi();
+    const old = minis.get(String(o.id));
+    if (old) miniOff(old);
+    const m = { id: String(o.id), owner: o.owner, el: el || null, name: o.name, tell: o.tell || null, min: false, widget: null, dot: null, btn: null };
+    minis.set(m.id, m);
+    if (el) {
+      const bar = o.bar || el;
+      m.btn = h(
+        'button',
+        {
+          class: 'ib kit-minb',
+          type: 'button',
+          title: 'Minimize',
+          'aria-label': 'Minimize',
+          onclick: (e) => {
+            evStop(e); // a panel that opens something when clicked (the Due soon pill) does not hear it
+            miniMin(m);
+          },
+          ondblclick: (e) => evStop(e),
+        },
+        icon(I.minus, 15)
+      );
+      const last = bar.lastElementChild;
+      if (!o.end && last && last.tagName === 'BUTTON') bar.insertBefore(m.btn, last);
+      else bar.append(m.btn);
+    }
+    return { min: () => miniMin(m), restore: () => miniRestore(m, true), is: () => m.min, off: () => miniOff(m) };
+  }
+  function miniOff(m) {
+    miniRestore(m, false);
+    if (m.btn) m.btn.remove();
+    if (minis.get(m.id) === m) minis.delete(m.id);
+  }
+  // A minimized panel shown without an element of Kit's (one of the person's own tools): only its widget.
+  function miniOutside(id, owner, name, tell) {
+    const m = uiMini(null, { id, owner, name, tell });
+    miniMin(minis.get(String(id)));
+    return m;
+  }
+
   let menuEscOff = null;
   const menuWatch = new Set(); // tools that want to know when the menu opens (true) or closes (false)
   const tellMenu = (open) => {
@@ -1491,6 +1689,7 @@
   function openMenu(at) {
     if (!IS_TOP) return;
     ensureUi();
+    miniShow('menu'); // opened while minimized: it comes back
     const was = ui.menuOpen;
     if (!ui.menu) {
       ui.menuBody = h('div', { class: 'mb' });
@@ -1501,6 +1700,7 @@
       ui.menu = h('div', { class: 'menu card', hidden: true }, head, ui.menuFind.bar, ui.menuBody);
       ui.root.append(ui.menu);
       ui.menuWin = uiWindow(ui.menu, { id: 'menu', handle: head, min: { w: 300, h: 200 } });
+      uiMini(ui.menu, { id: 'menu', owner: 'menu', name: 'Kit menu', bar: head });
       // "Close when I click outside it" (an option in the menu's settings): a real press anywhere but on Kit.
       window.addEventListener('pointerdown', menuOutside, true);
     }
@@ -1522,7 +1722,7 @@
     ui.menu.hidden = false;
     if (!was) menuPlace();
     ui.menuWin.apply();
-    if (!menuEscOff) menuEscOff = pushEsc(closeMenu);
+    if (!menuEscOff) menuEscOff = pushEsc(closeMenu, 'menu');
     renderMenu();
     if (typeof at === 'string') menuScrollTo(at);
     if (!was) tellMenu(true);
@@ -1545,7 +1745,7 @@
     tellMenu(false);
   }
   function menuOutside(e) {
-    if (!e.isTrusted || !ui.menuOpen || ui.capture || !menuPref('outside') || fromUi(e) || picking.on) return;
+    if (!e.isTrusted || !ui.menuOpen || ui.capture || !menuPref('outside') || fromUi(e) || picking.on || miniIs('menu')) return;
     closeMenu();
   }
   // Brings a tool's part of the menu into view (a built-in tool's, or one of the person's own).
@@ -1605,6 +1805,7 @@
     m.style.setProperty('--acc', light ? acc[2] : acc[0]);
     m.style.setProperty('--acc-ink', light ? acc[3] : acc[1]);
     setColourVars(m, cv && cv.vars);
+    miniLook(); // the widgets of minimized panels wear the same colours
     if (ui.menuKbd) {
       ui.menuKbd.textContent = comboLabel(menuShown()[0]);
       ui.menuKbd.title = 'Opens and closes this menu  (' + combosLabel(menuShown()) + ')';
@@ -1680,6 +1881,7 @@
     for (const v of COLOUR_VARS) ui.root.style.removeProperty(v);
     ui.root.style.colorScheme = cv ? (cv.light ? 'light' : 'dark') : '';
     if (cv) for (const v of COLOUR_VARS) if (cv.vars[v]) ui.root.style.setProperty(v, cv.vars[v]);
+    miniLook();
   }
 
   // Where the menu opens. "Where it was last" keeps the place it was dragged to; the others put it at that spot
@@ -1766,7 +1968,7 @@
     }
     if (hasWords(MENU_SETTINGS_WORDS, menuWords())) menuPage('settings');
   }
-  const toggleMenu = () => (ui.menuOpen ? closeMenu() : openMenu());
+  const toggleMenu = () => (miniShow('menu') ? undefined : ui.menuOpen ? closeMenu() : openMenu());
 
   function optionControl(def, o, ctx) {
     const cur = ctx ? ctx.opt(o.id) : (settings.tools[def.id] && settings.tools[def.id].opts && settings.tools[def.id].opts[o.id] !== undefined ? settings.tools[def.id].opts[o.id] : o.default);
@@ -2578,7 +2780,9 @@
   }
 
   const escStack = [];
-  function pushEsc(fn) {
+  const escOwner = new WeakMap(); // an Esc handler -> the tool (or 'menu') whose panel it closes
+  function pushEsc(fn, owner) {
+    if (owner) escOwner.set(fn, owner);
     escStack.push(fn);
     return () => {
       const i = escStack.lastIndexOf(fn);
@@ -2702,9 +2906,13 @@
       quiet = used !== 'free';
     }
     if (e.key === 'Escape' && escStack.length && !e.altKey && !e.ctrlKey && !e.metaKey) {
-      swallow(e);
-      escStack[escStack.length - 1]();
-      return;
+      // The latest Esc wins, unless its panel is minimized: then the one before it, or the site, hears Esc.
+      for (let i = escStack.length - 1; i >= 0; i--) {
+        if (miniQuiet(escOwner.get(escStack[i]))) continue;
+        swallow(e);
+        escStack[i]();
+        return;
+      }
     }
     if (fireKey(e, false, typing || inUi, quiet ? mode.bag : null)) return;
     if (relayTool(e)) return; // in a frame: a shortcut of a tool that lives in the top window is handed up
@@ -3386,7 +3594,7 @@
     id: 'claude',
     name: 'Claude',
     blurb: 'Chat with Claude about this page and your tools. It can make new tools for you.',
-    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. Several chats can be open at once in tabs along the top: + starts a new one, × closes a tab (the chat stays saved), and a reply keeps arriving in a tab that is not in front, which shows a dot until you look. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived. To show Claude a file, drag it onto the chat or press the paperclip: PDFs, pictures (PNG, JPG, GIF, WebP) and plain text files go with your next message (only their names are kept in the saved chat). With the Claude app, add files in the app instead. Under the message box, two small lists choose the model and the effort for the chat in front: effort is how much Claude thinks before answering (low is faster and cheaper, high is slower and more careful). Each tab keeps its own choice, and the choice of the chat in front is also this tool\'s Model and Effort options (changing those changes the chat in front, and a new tab starts with them). With the Claude app the two lists are hidden, since the app chooses for itself.',
+    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Every window and panel has a minimize button (–) that makes it a small widget at the top left; Restore there, or its shortcut, brings it back. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. Several chats can be open at once in tabs along the top: + starts a new one, × closes a tab (the chat stays saved), and a reply keeps arriving in a tab that is not in front, which shows a dot until you look. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived. To show Claude a file, drag it onto the chat or press the paperclip: PDFs, pictures (PNG, JPG, GIF, WebP) and plain text files go with your next message (only their names are kept in the saved chat). With the Claude app, add files in the app instead. Under the message box, two small lists choose the model and the effort for the chat in front: effort is how much Claude thinks before answering (low is faster and cheaper, high is slower and more careful). Each tab keeps its own choice, and the choice of the chat in front is also this tool\'s Model and Effort options (changing those changes the chat in front, and a new tab starts with them). With the Claude app the two lists are hidden, since the app chooses for itself.',
     keys: [{ id: 'open', label: 'Open or close the chat', combo: { code: 'KeyM', alt: true, shift: true } }],
     options: [
       { id: 'model', label: 'Model', type: 'select', default: ASST_MODELS[0][0], choices: ASST_MODELS },
@@ -3652,10 +3860,14 @@
       const live = !!s && s.on && asstRunsHere(s) && !kitPausedHere();
       if (s) {
         b.def = asstUserDef(s);
-        b.keys = new Map(b.def.keys.map((k) => [k.id, () => asstTellTool(b.id, { t: 'key', id: k.id })]));
+        // A shortcut of the tool brings back its minimized panels (kit.panel) instead of doing its usual job.
+        b.keys = new Map(b.def.keys.map((k) => [k.id, () => (miniKey(b.def.id) ? undefined : asstTellTool(b.id, { t: 'key', id: k.id }))]));
       }
       if (live) userTools.bags.set(b.def.id, b);
-      else userTools.bags.delete('user-' + b.id);
+      else {
+        userTools.bags.delete('user-' + b.id);
+        asstPanelsGone(b);
+      }
     }
   }
   function asstTellTool(id, msg) {
@@ -3685,6 +3897,7 @@
     }
     if (!m || typeof m !== 'object' || typeof m.v !== 'string') return;
     if (m.t === 'ask') return asstToolAsk(b, m.v);
+    if (m.t === 'min' || m.t === 'shown') return asstPanel(b, m.t, m.v);
     if (m.t === 'status') b.status = asstWell(m.v.replace(/\s+/g, ' ').trim().slice(0, 300));
     else if (m.t === 'log') {
       for (const line of m.v.slice(0, 5000).split('\n').slice(0, 50)) b.lines.push(asstWell(line.slice(0, 500)));
@@ -3707,6 +3920,33 @@
     } else return;
     if (!b.drawTimer) b.drawTimer = setTimeout(() => asstShowLive(b), 150);
   }
+  /* ---- panels of your own tools that can be minimized: kit.panel(element, name, titleBar) (since 1.32.0) ----
+     The panel lives in the page, so the tool's own code hides it and says so ("min", with the panel's number and
+     name); Kit then shows the same widget as for its own panels, top left. Restore (or the tool's shortcut, or
+     "Put Kit's windows back") tells the tool to show it again; "shown" says the tool showed it by itself. What
+     the site could fake here is a widget with a short name whose button only talks to that tool: at most 10 per
+     tool, names cut to 40 characters and shown as text. */
+  const asstPanelId = (b, n) => 'user:' + b.id + ':' + n;
+  function asstPanel(b, kind, v) {
+    const hit = /^(\d)(?::([\s\S]*))?$/.exec(v); // "3" or "3:Its name": panel number 0 to 9
+    if (!hit) return;
+    const n = Number(hit[1]);
+    const id = asstPanelId(b, n);
+    if (kind === 'shown') {
+      const m = minis.get(id);
+      if (m) miniOff(m);
+      return;
+    }
+    const name = asstLabel(hit[2] || '', 40) || toolName(b.def);
+    miniOutside(id, b.def.id, name, () => asstTellTool(b.id, { t: 'restore', n }));
+  }
+  // A tool that stopped (switched off, or off for this site) takes its widgets with it.
+  function asstPanelsGone(b) {
+    for (let n = 0; n < 10; n++) {
+      const m = minis.get(asstPanelId(b, n));
+      if (m) miniOff(m);
+    }
+  }
   function asstSaveData(b) {
     b.saveTimer = 0;
     if (b.pending === null || userTools.bags.get('user-' + b.id) !== b) return;
@@ -3728,18 +3968,32 @@
   function asstKitCode(id, b, opts, data) {
     const S = (v) => safeApply(safeStringify, undefined, [v]);
     return (
-      'function __kitMake(){var w=window,J=JSON,IN=' + S(b ? b.inName : '') + ',OUT=' + S(b ? b.outName : '') + ',opts=J.parse(' + S(S(opts)) + '),data=' + S(data) + ',MAX=' + ASST_DATA_MAX + ',fo=[],fa=Object.create(null),fk=Object.create(null),pend=Object.create(null),asks=0;' +
+      'function __kitMake(){var w=window,J=JSON,IN=' + S(b ? b.inName : '') + ',OUT=' + S(b ? b.outName : '') + ',opts=J.parse(' + S(S(opts)) + '),data=' + S(data) + ',MAX=' + ASST_DATA_MAX + ',fo=[],fa=Object.create(null),fk=Object.create(null),pend=Object.create(null),asks=0,pn=[];' +
       "var send=function(t,v){if(OUT)try{w.dispatchEvent(new CustomEvent(OUT,{detail:J.stringify({t:t,v:v})}))}catch(e){}};" +
       "var call=function(f,a){try{f(a)}catch(e){w.postMessage({__kitToolError:{id:'" + id + "',message:String(e&&e.message||e)}},'*')}};" +
       "var add=function(m,k,f){if(typeof f==='function')(m[k]=m[k]||[]).push(f)};" +
+      // kit.panel: hiding a panel and showing it again, keeping the display it had. Kit shows the widget.
+      "var pmin=function(p){if(p.min||!OUT)return;var v=p.el.style.getPropertyValue('display');p.d=v?[v,p.el.style.getPropertyPriority('display')]:null;p.min=true;p.el.style.setProperty('display','none','important');send('min',p.n+':'+p.name)};" +
+      "var pshow=function(p,tell){if(!p.min)return;p.min=false;if(p.d)p.el.style.setProperty('display',p.d[0],p.d[1]);else p.el.style.removeProperty('display');if(tell)send('shown',String(p.n))};" +
       "if(IN)w.addEventListener(IN,function(e){var m;try{m=J.parse(e.detail)}catch(_){return}if(!m||typeof m!=='object')return;" +
       "if(m.t==='options'&&m.v&&typeof m.v==='object'){opts=m.v;fo.slice().forEach(function(f){call(f,J.parse(J.stringify(opts)))})}" +
       "else if(m.t==='action'&&fa[m.id]){fa[m.id].slice().forEach(function(f){call(f)})}" +
       "else if(m.t==='key'&&fk[m.id]){fk[m.id].slice().forEach(function(f){call(f)})}" +
+      "else if(m.t==='restore'&&pn[m.n]){pshow(pn[m.n],false)}" +
       "else if(m.t==='answer'&&pend[m.n]){var p=pend[m.n];delete pend[m.n];if(m.ok===true&&typeof m.text==='string')p[0](m.text);else p[1](new Error(String(m.error||'Claude did not answer.')))}});" +
       'return Object.freeze({get options(){return J.parse(J.stringify(opts))},onOptions:function(f){if(typeof f===\'function\')fo.push(f)},' +
       'onAction:function(k,f){add(fa,String(k),f)},onKey:function(k,f){add(fk,String(k),f)},' +
       'status:function(t){send(\'status\',String(t))},log:function(t){send(\'log\',String(t))},' +
+      // kit.panel(element, name, titleBar): a "–" button in the title bar (or the panel's top-right corner) that
+      // minimizes the panel to a widget in the top-left corner, as Kit's own panels do.
+      "panel:function(el,name,bar){if(!el||el.nodeType!==1)throw new Error('kit.panel needs the panel element');if(pn.length>=10)throw new Error('kit.panel: at most 10 panels per tool');" +
+      "var p={el:el,n:pn.length,min:false,d:null,name:String(name===undefined||name===null?'':name).replace(/\\s+/g,' ').slice(0,40)};pn.push(p);" +
+      "var b=document.createElement('button');b.type='button';b.textContent='\\u2013';b.title='Minimize';b.setAttribute('aria-label','Minimize');" +
+      "b.style.cssText='all:unset;box-sizing:border-box;display:inline-grid;place-items:center;flex:none;width:24px;height:24px;margin:0 2px;border-radius:6px;font:700 16px/1 system-ui,sans-serif;color:inherit;background:rgba(127,127,127,.18);cursor:pointer';" +
+      "b.addEventListener('click',function(e){if(!e.isTrusted)return;e.preventDefault();e.stopPropagation();pmin(p)});" +
+      "if(bar&&bar.nodeType===1){var l=bar.lastElementChild;if(l&&l.tagName==='BUTTON')bar.insertBefore(b,l);else bar.appendChild(b)}" +
+      "else{b.style.position='absolute';b.style.top='6px';b.style.right='6px';b.style.zIndex='1';el.appendChild(b)}" +
+      "return Object.freeze({minimize:function(){pmin(p)},restore:function(){pshow(p,true)},get minimized(){return p.min}})}," +
       // kit.ask(prompt, { model, system }): a promise of Claude's answer as text. Kit holds the key and asks.
       "ask:function(p,o){o=o||{};if(!OUT)return Promise.reject(new Error('kit.ask works only in a saved tool that is running'));var n=++asks,q={n:n,prompt:String(p===undefined||p===null?'':p)};" +
       "if(o.model!==undefined)q.model=String(o.model);if(o.system!==undefined)q.system=String(o.system);" +
@@ -4073,7 +4327,7 @@
     const out = ['Kit version: ' + KIT_VERSION + ' (also shown at the bottom of the Kit menu).', 'Kit menu shortcut: ' + menuShown().map(asstKeyWords).join(' or ') + '. Current site: ' + HOST + '. Kit is ' + (kitPausedHere() ? 'PAUSED on this site, so no tool runs here' : 'on for this site') + '.'];
     out.push('Chat replies: no practical length limit. They show as they arrive, a reply that reaches the most Claude can write at once is continued automatically, and the person can press Stop to end one early and keep what arrived.');
     if (L < 2) out.push(asstMenuWords());
-    out.push('Windows: the menu, the chat, the Video notes panel and the Hide and edit bar can be moved by dragging their title bar, resized from any edge or corner, and put back by double-clicking the title bar. The Claude tool\'s action "windows" puts all of them back.');
+    out.push('Windows: the menu, the chat, the Video notes panel and the Hide and edit bar can be moved by dragging their title bar, resized from any edge or corner, and put back by double-clicking the title bar. Every window and panel has a minimize button (–) that makes it a widget at the top left (Restore or its shortcut brings it back; the chat\'s shows a dot on a new reply). The Claude tool\'s action "windows" restores them all and puts all of them back.');
     const world = asstWorld();
     if (world) out.push(world === 'apart' ? 'Protection on this page: full. Kit runs apart from the page\'s own scripts, which cannot read the API key or press Kit\'s buttons.' : 'Protection on this page: reduced. Tampermonkey is running Kit inside the page, so the API key should only be used on sites the person trusts.');
     for (const def of tools) {
@@ -4169,6 +4423,7 @@
       '- Apart from kit.ask, it must not make network requests, read cookies, storage, passwords or form values, submit forms, or click buy, submit or delete buttons, unless the person explicitly asks for exactly that. It must never send data anywhere.',
       '- Comment the code in plain language.',
       '- It gets an object kit: kit.options, kit.onOptions(fn), kit.onAction(id, fn), kit.onKey(id, fn), kit.status(text), kit.log(line) (shown in its menu section), kit.data.get(fallback), kit.data.set(value) (this site, 200 KB). The site can see these: nothing secret.',
+      '- Register every floating panel with kit.panel(panel, "Name", titleBar): it adds a minimize button (–).',
       '- kit.ask(prompt, { model: "haiku"|"sonnet"|"opus", system }) resolves to Claude\'s answer (text), asked with the person\'s key, which the tool never sees. Only after they switch on "May ask Claude" in its Settings; else it rejects with an Error saying why. Only when needed; the site sees it.',
       '',
       'UNTRUSTED DATA',
@@ -4947,8 +5202,8 @@
     '.asst-win{position:fixed;right:16px;bottom:calc(16px + var(--lift,0px));z-index:5;width:min(380px,calc(100vw - 24px));max-height:min(560px,calc(100vh - 32px - var(--lift,0px)));display:flex;flex-direction:column;overflow:hidden;animation:rise .18s ease-out}',
     /* with the menu open (top right), the chat moves over so the two sit side by side; on a narrow window they share the
        height. Only while both are where they start: once you have placed either one, nothing moves it for you. */
-    '.root:has(.menu:not([hidden]):not([data-placed])) .asst-win:not([data-placed]){right:448px}',
-    '@media (max-width:860px){.root:has(.menu:not([hidden]):not([data-placed])) .asst-win:not([data-placed]){right:16px;max-height:calc(50vh - 22px - var(--lift,0px))}.root:has(.asst-win:not([hidden]):not([data-placed])) .menu:not([data-placed]){max-height:calc(50vh - 22px)}}',
+    '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .asst-win:not([data-placed]){right:448px}',
+    '@media (max-width:860px){.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .asst-win:not([data-placed]){right:16px;max-height:calc(50vh - 22px - var(--lift,0px))}.root:has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .menu:not([data-placed]){max-height:calc(50vh - 22px)}}',
     '.asst-head{flex:none;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;border-bottom:1px solid var(--line)}',
     '.asst-head>svg{color:var(--acc)}',
     '.asst-title{font-weight:700}',
@@ -5156,12 +5411,14 @@
     asst.win.addEventListener('dragleave', asstDragLeave);
     asst.win._drop = asstDropped;
     asst.place = uiWindow(asst.win, { id: 'chat', handle: el.head, min: { w: 280, h: 220 } });
+    uiMini(asst.win, { id: 'chat', owner: ASST_DEF.id, name: 'Claude chat', bar: el.head }); // its "–" button (see uiMini in CORE 4)
     asstDrawTabs();
   }
 
   function asstOpen(quiet) {
     if (!asst.ctx) return; // the Claude tool is switched off here
     asstBuild();
+    miniShow('chat'); // opened while minimized: it comes back
     asst.open = true;
     const layer = asst.ctx.ui.layer();
     if (asst.win.parentNode !== layer) layer.append(asst.win);
@@ -5185,7 +5442,7 @@
     if (asst.escOff) asst.escOff();
     asst.escOff = null;
   }
-  const asstToggle = () => (asst.open ? asstClose() : asstOpen());
+  const asstToggle = () => (miniShow('chat') ? undefined : asst.open ? asstClose() : asstOpen());
 
   /* ---- the model and the effort (since 1.31.0) ----
      Two small lists under the message box choose them for the chat in front. Each tab keeps its own choice (saved
@@ -6152,6 +6409,7 @@
     asstPush(thinking, tab);
     // A tab that is not in front gets a dot when something new arrives in it.
     const mark = () => {
+      miniDot('chat'); // the chat is minimized: its widget shows a dot until it is brought back
       if (tab === asst.tab || tab.unread || !asst.tabs.includes(tab)) return;
       tab.unread = true;
       asstDrawTabs();
@@ -7806,10 +8064,10 @@
     const CITE_CSS = [
       '.layer>.cite-panel{position:fixed;top:16px;right:16px;width:min(400px,calc(100vw - 24px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden;animation:rise .18s ease-out}',
       // make room for Kit's menu and the chat while they are where they start (as Video notes does)
-      '.root:has(.menu:not([hidden]):not([data-placed])) .layer>.cite-panel{right:448px}',
-      '.root:has(.asst-win:not([hidden]):not([data-placed])) .layer>.cite-panel{right:412px}',
-      '.root:has(.menu:not([hidden]):not([data-placed])):has(.asst-win:not([hidden]):not([data-placed])) .layer>.cite-panel{right:844px}',
-      '@media (max-width:1210px){.root:has(.menu:not([hidden]):not([data-placed])):has(.asst-win:not([hidden]):not([data-placed])) .layer>.cite-panel{right:448px}}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.cite-panel{right:448px}',
+      '.root:has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.cite-panel{right:412px}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])):has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.cite-panel{right:844px}',
+      '@media (max-width:1210px){.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])):has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.cite-panel{right:448px}}',
       '@media (max-width:820px){.root .layer>.cite-panel.cite-panel{right:12px}}',
       '.cite-head{display:flex;align-items:center;gap:6px;padding:9px 8px 9px 12px;border-bottom:1px solid var(--line)}',
       '.cite-title{flex:1;min-width:0;display:flex;align-items:center;gap:7px;font-weight:700;white-space:nowrap}',
@@ -8422,8 +8680,8 @@
     const DUE_CSS = [
       '.layer>.due-panel{position:fixed;top:16px;right:16px;width:min(410px,calc(100vw - 24px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden;animation:rise .18s ease-out}',
       // make room for Kit's menu and the chat while they are where they start (as the file list does)
-      '.root:has(.menu:not([hidden]):not([data-placed])) .layer>.due-panel{right:448px}',
-      '.root:has(.asst-win:not([hidden]):not([data-placed])) .layer>.due-panel{right:412px}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.due-panel{right:448px}',
+      '.root:has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.due-panel{right:412px}',
       '@media (max-width:820px){.root .layer>.due-panel.due-panel{right:12px}}',
       '.due-head{display:flex;align-items:center;gap:6px;padding:9px 8px 9px 12px;border-bottom:1px solid var(--line)}',
       '.due-title{flex:1;min-width:0;display:flex;align-items:center;gap:7px;font-weight:700;white-space:nowrap}',
@@ -8454,9 +8712,9 @@
       '.layer>.due-pill{position:fixed;right:16px;bottom:16px;display:flex;align-items:center;gap:7px;padding:7px 13px;border-radius:999px;font-size:12.5px;font-weight:600;cursor:pointer;font-variant-numeric:tabular-nums}',
       '.due-pill svg{color:var(--acc)}',
       // above the Page watcher's pill when both show, and to the left of Kit's menu while it is where it starts
-      '.root:has(.layer>.watcher-pill:not([hidden]),.layer>.watcher-card) .layer>.due-pill{bottom:66px}',
-      '.root:has(.menu:not([hidden]):not([data-placed])) .layer>.due-pill{right:448px}',
-      '@media (max-width:860px){.root:has(.menu:not([hidden]):not([data-placed])) .layer>.due-pill{display:none}}',
+      '.root:has(.layer>.watcher-pill:not([hidden]):not([data-kit-min]),.layer>.watcher-card) .layer>.due-pill{bottom:66px}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.due-pill{right:448px}',
+      '@media (max-width:860px){.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.due-pill{display:none}}',
     ].join('\n');
 
     // Text from Canvas, tidied: spaces collapsed, at most n characters.
@@ -8801,6 +9059,7 @@
             const text = h('span', { class: 'due-ptext' });
             const box = h('div', { class: 'card due-pill', title: 'Show what is due', onclick: open }, icon(I.clock, 15), text);
             ctx.ui.layer().append(box);
+            ctx.ui.minimize(box, { id: 'pill', end: true }); // its "–" does not open the list (see uiMini)
             pill = { box, text };
           }
           const s = n + ' due in ' + DUE_PILL_HOURS + ' hours';
@@ -9534,10 +9793,10 @@
     const GRAB_CSS = [
       '.layer>.grab-panel{position:fixed;top:16px;right:16px;width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden;animation:rise .18s ease-out}',
       // make room for Kit's menu and the chat while they are where they start (as the citation panel does)
-      '.root:has(.menu:not([hidden]):not([data-placed])) .layer>.grab-panel{right:448px}',
-      '.root:has(.asst-win:not([hidden]):not([data-placed])) .layer>.grab-panel{right:412px}',
-      '.root:has(.menu:not([hidden]):not([data-placed])):has(.asst-win:not([hidden]):not([data-placed])) .layer>.grab-panel{right:844px}',
-      '@media (max-width:1210px){.root:has(.menu:not([hidden]):not([data-placed])):has(.asst-win:not([hidden]):not([data-placed])) .layer>.grab-panel{right:448px}}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.grab-panel{right:448px}',
+      '.root:has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.grab-panel{right:412px}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])):has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.grab-panel{right:844px}',
+      '@media (max-width:1210px){.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])):has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.grab-panel{right:448px}}',
       '@media (max-width:820px){.root .layer>.grab-panel.grab-panel{right:12px}}',
       '.grab-head{display:flex;align-items:center;gap:6px;padding:9px 8px 9px 12px;border-bottom:1px solid var(--line)}',
       '.grab-title{flex:1;min-width:0;display:flex;align-items:center;gap:7px;font-weight:700;white-space:nowrap}',
@@ -10760,6 +11019,8 @@
           h('div', { class: 'palette-foot' }, h('span', { text: '↑ ↓ to choose' }), h('span', { text: 'Enter to run' }), h('span', { text: 'Esc to close' }))
         );
         ctx.ui.layer().append(box);
+        // Its "–" button sits at the end of the line of hints; minimized, it waits as a widget in the top-left corner.
+        const mini = ctx.ui.minimize(box, { bar: box.lastElementChild });
 
         // The commands used last, newest first (only their names are kept, never what was typed).
         const recent = () => {
@@ -10815,7 +11076,10 @@
         }
 
         function open() {
-          if (st.open) return input.focus();
+          if (st.open) {
+            mini.restore(); // opened again while minimized: it comes back
+            return input.focus();
+          }
           st.open = true;
           const a = document.activeElement;
           st.before = a && a !== document.body && a.tagName !== 'KIT-UI' ? a : null; // the page's own box, to go back to on Esc
@@ -10871,7 +11135,7 @@
         };
 
         // A click on the page itself closes the box (the click still goes to the page as usual).
-        ctx.on(window, 'pointerdown', (e) => st.open && !ctx.fromUi(e) && close(false), true);
+        ctx.on(window, 'pointerdown', (e) => st.open && !mini.is() && !ctx.fromUi(e) && close(false), true);
 
         ctx.onKey('open', (e) => (st.open ? close(true, e) : open()));
         palOpen = () => {
@@ -11279,8 +11543,8 @@
       '.layer>.st-pill{position:fixed;right:16px;bottom:16px;display:flex;align-items:center;gap:6px;padding:5px 11px 5px 9px;border-radius:999px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}',
       '.st-pill svg{color:var(--acc)}',
       // Kit's menu (top-right, nearly the full height) would cover it: move it to the menu's left, as the chat does.
-      '.root:has(.menu:not([hidden]):not([data-placed])) .layer>.st-pill{right:448px}',
-      '@media (max-width:860px){.root:has(.menu:not([hidden]):not([data-placed])) .layer>.st-pill{display:none}}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.st-pill{right:448px}',
+      '@media (max-width:860px){.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.st-pill{display:none}}',
       // The limit card: the whole window is dimmed and takes the clicks, so the page behind cannot be used.
       '.layer>.st-veil{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(10,12,14,.45);animation:rise .2s ease-out}',
       '.layer>.st-veil.done{background:rgba(10,12,14,.78)}',
@@ -11592,6 +11856,7 @@
             const text = h('span', { class: 'st-text' });
             const box = h('div', { class: 'card st-pill', title: 'Time on ' + host + ' today' }, icon(I.clock, 14), text);
             ctx.ui.layer().append(box);
+            ctx.ui.minimize(box, { id: 'pill', end: true }); // a "–" that tucks it away as a widget top left
             pill = { box, text };
           }
           const s = stFmt(used());
@@ -13711,7 +13976,7 @@
         ui.bar = h(
           'div',
           { class: 'vanish-bar card', hidden: true },
-          h('div', { class: 'vanish-r1' }, (ui.brand = h('div', { class: 'vanish-brand', title: 'Drag to move. Double-click to put it back.' }, h('span', { class: 'vanish-dot' }), TOOL_NAME, ui.modeTag)), ui.chip, ui.seg),
+          (ui.r1 = h('div', { class: 'vanish-r1' }, (ui.brand = h('div', { class: 'vanish-brand', title: 'Drag to move. Double-click to put it back.' }, h('span', { class: 'vanish-dot' }), TOOL_NAME, ui.modeTag)), ui.chip, ui.seg)),
           ui.tools,
           h(
             'div',
@@ -13731,7 +13996,9 @@
         layer.append(ui.boxLayer, ui.tag, ui.dock);
         // The bar is a window: drag its "Hide and edit" title to move it, drag its left or right edge to change its
         // width (its height follows what is in it). Kit remembers where (see ctx.ui.window).
-        ui.win = ctx.ui.window(ui.dock, { handle: ui.brand, resize: 'x', min: { w: 420, h: 60 }, changed: () => renderBar() });
+        // Its "–" button ends the bar's first row; minimized, the bar waits as a widget in the top-left corner (the
+        // mode you are in carries on).
+        ui.win = ctx.ui.window(ui.dock, { handle: ui.brand, resize: 'x', min: { w: 420, h: 60 }, changed: () => renderBar(), minimize: { el: ui.bar, bar: ui.r1 } });
       }
 
       /* ---- highlight boxes ---- */
@@ -15373,10 +15640,10 @@
       '.layer>.video-notes-panel{position:fixed;top:16px;right:16px;width:min(340px,calc(100vw - 24px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden;animation:rise .18s ease-out}',
       // make room for Kit's menu and for the chat, as far as the window allows (only while all of them are where they
       // start: a window you have placed stays where you put it, and is not made room for)
-      '.root:has(.menu:not([hidden]):not([data-placed])) .layer>.video-notes-panel{right:448px}',
-      '.root:has(.asst-win:not([hidden]):not([data-placed])) .layer>.video-notes-panel{right:412px}',
-      '.root:has(.menu:not([hidden]):not([data-placed])):has(.asst-win:not([hidden]):not([data-placed])) .layer>.video-notes-panel{right:844px}',
-      '@media (max-width:1210px){.root:has(.menu:not([hidden]):not([data-placed])):has(.asst-win:not([hidden]):not([data-placed])) .layer>.video-notes-panel{right:448px}}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.video-notes-panel{right:448px}',
+      '.root:has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.video-notes-panel{right:412px}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])):has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.video-notes-panel{right:844px}',
+      '@media (max-width:1210px){.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])):has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.video-notes-panel{right:448px}}',
       '@media (max-width:820px){.root .layer>.video-notes-panel.video-notes-panel{right:12px}}',
       '.video-notes-head{display:flex;align-items:center;gap:6px;padding:9px 8px 9px 12px;border-bottom:1px solid var(--line)}',
       '.video-notes-title{flex:1;min-width:0;display:flex;align-items:center;gap:7px;font-weight:700;white-space:nowrap}',
@@ -15916,8 +16183,8 @@
       '.layer>.watcher-pill{position:fixed;right:16px;bottom:16px;max-width:min(470px,calc(100vw - 32px));border-radius:19px;padding:5px;display:flex;flex-direction:column;gap:5px;font-size:12.5px}',
       '.layer>.watcher-card{position:fixed;right:16px;bottom:16px;width:min(348px,calc(100vw - 32px));padding:14px;display:flex;flex-direction:column;gap:11px}',
       // Kit's menu (top-right, nearly the full height) would cover them: move them to its left, as the chat does.
-      '.root:has(.menu:not([hidden]):not([data-placed])) .layer>.watcher-pill,.root:has(.menu:not([hidden]):not([data-placed])) .layer>.watcher-card{right:448px}',
-      '@media (max-width:860px){.root:has(.menu:not([hidden]):not([data-placed])) .layer>.watcher-pill,.root:has(.menu:not([hidden]):not([data-placed])) .layer>.watcher-card{display:none}}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.watcher-pill,.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.watcher-card{right:448px}',
+      '@media (max-width:860px){.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.watcher-pill,.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.watcher-card{display:none}}',
       '.watcher-row{display:flex;align-items:center;gap:8px;padding-left:10px;white-space:nowrap}',
       '.watcher-row svg{color:var(--acc)}',
       '.watcher-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;padding-right:4px}',
@@ -16153,6 +16420,7 @@
             )
           );
           ctx.ui.layer().append(box);
+          ctx.ui.minimize(box, { id: 'pill', bar: box.lastElementChild, end: true }); // "–" after Stop: a widget top left
           pill = { box, text, changed, changedText };
           return pill;
         }
@@ -16455,6 +16723,7 @@
             h('div', { class: 'acts' }, h('button', { class: 'b acc watcher-go', type: 'button', text: 'Start watching', onclick: start }), h('button', { class: 'b watcher-cancel', type: 'button', text: 'Cancel', onclick: closeCard }))
           );
           ctx.ui.layer().append(box);
+          ctx.ui.minimize(box, { id: 'card', bar: box.firstElementChild });
           card = { box, offEsc: ctx.onEsc(closeCard) };
           draw();
         }
@@ -16522,8 +16791,8 @@
       '.zh-bubble .b{padding:3px 10px;font-size:14px}',
       '.layer>.zh-card{position:fixed;top:16px;right:16px;width:min(380px,calc(100vw - 24px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden;animation:rise .18s ease-out}',
       // make room for Kit's menu and the chat while they are where they start (as Due soon does)
-      '.root:has(.menu:not([hidden]):not([data-placed])) .layer>.zh-card{right:448px}',
-      '.root:has(.asst-win:not([hidden]):not([data-placed])) .layer>.zh-card{right:412px}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.zh-card{right:448px}',
+      '.root:has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.zh-card{right:412px}',
       '@media (max-width:820px){.root .layer>.zh-card.zh-card{right:12px}}',
       '.zh-head{display:flex;align-items:center;gap:6px;padding:9px 8px 9px 12px;border-bottom:1px solid var(--line)}',
       '.zh-title{flex:1;min-width:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',

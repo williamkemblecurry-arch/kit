@@ -72,6 +72,8 @@
           h('div', { class: 'palette-foot' }, h('span', { text: '↑ ↓ to choose' }), h('span', { text: 'Enter to run' }), h('span', { text: 'Esc to close' }))
         );
         ctx.ui.layer().append(box);
+        // Its "–" button sits at the end of the line of hints; minimized, it waits as a widget in the top-left corner.
+        const mini = ctx.ui.minimize(box, { bar: box.lastElementChild });
 
         // The commands used last, newest first (only their names are kept, never what was typed).
         const recent = () => {
@@ -127,7 +129,10 @@
         }
 
         function open() {
-          if (st.open) return input.focus();
+          if (st.open) {
+            mini.restore(); // opened again while minimized: it comes back
+            return input.focus();
+          }
           st.open = true;
           const a = document.activeElement;
           st.before = a && a !== document.body && a.tagName !== 'KIT-UI' ? a : null; // the page's own box, to go back to on Esc
@@ -183,7 +188,7 @@
         };
 
         // A click on the page itself closes the box (the click still goes to the page as usual).
-        ctx.on(window, 'pointerdown', (e) => st.open && !ctx.fromUi(e) && close(false), true);
+        ctx.on(window, 'pointerdown', (e) => st.open && !mini.is() && !ctx.fromUi(e) && close(false), true);
 
         ctx.onKey('open', (e) => (st.open ? close(true, e) : open()));
         palOpen = () => {

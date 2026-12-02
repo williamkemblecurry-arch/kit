@@ -31,8 +31,8 @@
     const DUE_CSS = [
       '.layer>.due-panel{position:fixed;top:16px;right:16px;width:min(410px,calc(100vw - 24px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden;animation:rise .18s ease-out}',
       // make room for Kit's menu and the chat while they are where they start (as the file list does)
-      '.root:has(.menu:not([hidden]):not([data-placed])) .layer>.due-panel{right:448px}',
-      '.root:has(.asst-win:not([hidden]):not([data-placed])) .layer>.due-panel{right:412px}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.due-panel{right:448px}',
+      '.root:has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.due-panel{right:412px}',
       '@media (max-width:820px){.root .layer>.due-panel.due-panel{right:12px}}',
       '.due-head{display:flex;align-items:center;gap:6px;padding:9px 8px 9px 12px;border-bottom:1px solid var(--line)}',
       '.due-title{flex:1;min-width:0;display:flex;align-items:center;gap:7px;font-weight:700;white-space:nowrap}',
@@ -63,9 +63,9 @@
       '.layer>.due-pill{position:fixed;right:16px;bottom:16px;display:flex;align-items:center;gap:7px;padding:7px 13px;border-radius:999px;font-size:12.5px;font-weight:600;cursor:pointer;font-variant-numeric:tabular-nums}',
       '.due-pill svg{color:var(--acc)}',
       // above the Page watcher's pill when both show, and to the left of Kit's menu while it is where it starts
-      '.root:has(.layer>.watcher-pill:not([hidden]),.layer>.watcher-card) .layer>.due-pill{bottom:66px}',
-      '.root:has(.menu:not([hidden]):not([data-placed])) .layer>.due-pill{right:448px}',
-      '@media (max-width:860px){.root:has(.menu:not([hidden]):not([data-placed])) .layer>.due-pill{display:none}}',
+      '.root:has(.layer>.watcher-pill:not([hidden]):not([data-kit-min]),.layer>.watcher-card) .layer>.due-pill{bottom:66px}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.due-pill{right:448px}',
+      '@media (max-width:860px){.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.due-pill{display:none}}',
     ].join('\n');
 
     // Text from Canvas, tidied: spaces collapsed, at most n characters.
@@ -410,6 +410,7 @@
             const text = h('span', { class: 'due-ptext' });
             const box = h('div', { class: 'card due-pill', title: 'Show what is due', onclick: open }, icon(I.clock, 15), text);
             ctx.ui.layer().append(box);
+            ctx.ui.minimize(box, { id: 'pill', end: true }); // its "–" does not open the list (see uiMini)
             pill = { box, text };
           }
           const s = n + ' due in ' + DUE_PILL_HOURS + ' hours';

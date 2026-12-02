@@ -90,7 +90,7 @@
     id: 'claude',
     name: 'Claude',
     blurb: 'Chat with Claude about this page and your tools. It can make new tools for you.',
-    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. Several chats can be open at once in tabs along the top: + starts a new one, × closes a tab (the chat stays saved), and a reply keeps arriving in a tab that is not in front, which shows a dot until you look. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived. To show Claude a file, drag it onto the chat or press the paperclip: PDFs, pictures (PNG, JPG, GIF, WebP) and plain text files go with your next message (only their names are kept in the saved chat). With the Claude app, add files in the app instead. Under the message box, two small lists choose the model and the effort for the chat in front: effort is how much Claude thinks before answering (low is faster and cheaper, high is slower and more careful). Each tab keeps its own choice, and the choice of the chat in front is also this tool\'s Model and Effort options (changing those changes the chat in front, and a new tab starts with them). With the Claude app the two lists are hidden, since the app chooses for itself.',
+    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Every window and panel has a minimize button (–) that makes it a small widget at the top left; Restore there, or its shortcut, brings it back. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. Several chats can be open at once in tabs along the top: + starts a new one, × closes a tab (the chat stays saved), and a reply keeps arriving in a tab that is not in front, which shows a dot until you look. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived. To show Claude a file, drag it onto the chat or press the paperclip: PDFs, pictures (PNG, JPG, GIF, WebP) and plain text files go with your next message (only their names are kept in the saved chat). With the Claude app, add files in the app instead. Under the message box, two small lists choose the model and the effort for the chat in front: effort is how much Claude thinks before answering (low is faster and cheaper, high is slower and more careful). Each tab keeps its own choice, and the choice of the chat in front is also this tool\'s Model and Effort options (changing those changes the chat in front, and a new tab starts with them). With the Claude app the two lists are hidden, since the app chooses for itself.',
     keys: [{ id: 'open', label: 'Open or close the chat', combo: { code: 'KeyM', alt: true, shift: true } }],
     options: [
       { id: 'model', label: 'Model', type: 'select', default: ASST_MODELS[0][0], choices: ASST_MODELS },
@@ -356,10 +356,14 @@
       const live = !!s && s.on && asstRunsHere(s) && !kitPausedHere();
       if (s) {
         b.def = asstUserDef(s);
-        b.keys = new Map(b.def.keys.map((k) => [k.id, () => asstTellTool(b.id, { t: 'key', id: k.id })]));
+        // A shortcut of the tool brings back its minimized panels (kit.panel) instead of doing its usual job.
+        b.keys = new Map(b.def.keys.map((k) => [k.id, () => (miniKey(b.def.id) ? undefined : asstTellTool(b.id, { t: 'key', id: k.id }))]));
       }
       if (live) userTools.bags.set(b.def.id, b);
-      else userTools.bags.delete('user-' + b.id);
+      else {
+        userTools.bags.delete('user-' + b.id);
+        asstPanelsGone(b);
+      }
     }
   }
   function asstTellTool(id, msg) {
@@ -389,6 +393,7 @@
     }
     if (!m || typeof m !== 'object' || typeof m.v !== 'string') return;
     if (m.t === 'ask') return asstToolAsk(b, m.v);
+    if (m.t === 'min' || m.t === 'shown') return asstPanel(b, m.t, m.v);
     if (m.t === 'status') b.status = asstWell(m.v.replace(/\s+/g, ' ').trim().slice(0, 300));
     else if (m.t === 'log') {
       for (const line of m.v.slice(0, 5000).split('\n').slice(0, 50)) b.lines.push(asstWell(line.slice(0, 500)));
@@ -411,6 +416,33 @@
     } else return;
     if (!b.drawTimer) b.drawTimer = setTimeout(() => asstShowLive(b), 150);
   }
+  /* ---- panels of your own tools that can be minimized: kit.panel(element, name, titleBar) (since 1.32.0) ----
+     The panel lives in the page, so the tool's own code hides it and says so ("min", with the panel's number and
+     name); Kit then shows the same widget as for its own panels, top left. Restore (or the tool's shortcut, or
+     "Put Kit's windows back") tells the tool to show it again; "shown" says the tool showed it by itself. What
+     the site could fake here is a widget with a short name whose button only talks to that tool: at most 10 per
+     tool, names cut to 40 characters and shown as text. */
+  const asstPanelId = (b, n) => 'user:' + b.id + ':' + n;
+  function asstPanel(b, kind, v) {
+    const hit = /^(\d)(?::([\s\S]*))?$/.exec(v); // "3" or "3:Its name": panel number 0 to 9
+    if (!hit) return;
+    const n = Number(hit[1]);
+    const id = asstPanelId(b, n);
+    if (kind === 'shown') {
+      const m = minis.get(id);
+      if (m) miniOff(m);
+      return;
+    }
+    const name = asstLabel(hit[2] || '', 40) || toolName(b.def);
+    miniOutside(id, b.def.id, name, () => asstTellTool(b.id, { t: 'restore', n }));
+  }
+  // A tool that stopped (switched off, or off for this site) takes its widgets with it.
+  function asstPanelsGone(b) {
+    for (let n = 0; n < 10; n++) {
+      const m = minis.get(asstPanelId(b, n));
+      if (m) miniOff(m);
+    }
+  }
   function asstSaveData(b) {
     b.saveTimer = 0;
     if (b.pending === null || userTools.bags.get('user-' + b.id) !== b) return;
@@ -432,18 +464,32 @@
   function asstKitCode(id, b, opts, data) {
     const S = (v) => safeApply(safeStringify, undefined, [v]);
     return (
-      'function __kitMake(){var w=window,J=JSON,IN=' + S(b ? b.inName : '') + ',OUT=' + S(b ? b.outName : '') + ',opts=J.parse(' + S(S(opts)) + '),data=' + S(data) + ',MAX=' + ASST_DATA_MAX + ',fo=[],fa=Object.create(null),fk=Object.create(null),pend=Object.create(null),asks=0;' +
+      'function __kitMake(){var w=window,J=JSON,IN=' + S(b ? b.inName : '') + ',OUT=' + S(b ? b.outName : '') + ',opts=J.parse(' + S(S(opts)) + '),data=' + S(data) + ',MAX=' + ASST_DATA_MAX + ',fo=[],fa=Object.create(null),fk=Object.create(null),pend=Object.create(null),asks=0,pn=[];' +
       "var send=function(t,v){if(OUT)try{w.dispatchEvent(new CustomEvent(OUT,{detail:J.stringify({t:t,v:v})}))}catch(e){}};" +
       "var call=function(f,a){try{f(a)}catch(e){w.postMessage({__kitToolError:{id:'" + id + "',message:String(e&&e.message||e)}},'*')}};" +
       "var add=function(m,k,f){if(typeof f==='function')(m[k]=m[k]||[]).push(f)};" +
+      // kit.panel: hiding a panel and showing it again, keeping the display it had. Kit shows the widget.
+      "var pmin=function(p){if(p.min||!OUT)return;var v=p.el.style.getPropertyValue('display');p.d=v?[v,p.el.style.getPropertyPriority('display')]:null;p.min=true;p.el.style.setProperty('display','none','important');send('min',p.n+':'+p.name)};" +
+      "var pshow=function(p,tell){if(!p.min)return;p.min=false;if(p.d)p.el.style.setProperty('display',p.d[0],p.d[1]);else p.el.style.removeProperty('display');if(tell)send('shown',String(p.n))};" +
       "if(IN)w.addEventListener(IN,function(e){var m;try{m=J.parse(e.detail)}catch(_){return}if(!m||typeof m!=='object')return;" +
       "if(m.t==='options'&&m.v&&typeof m.v==='object'){opts=m.v;fo.slice().forEach(function(f){call(f,J.parse(J.stringify(opts)))})}" +
       "else if(m.t==='action'&&fa[m.id]){fa[m.id].slice().forEach(function(f){call(f)})}" +
       "else if(m.t==='key'&&fk[m.id]){fk[m.id].slice().forEach(function(f){call(f)})}" +
+      "else if(m.t==='restore'&&pn[m.n]){pshow(pn[m.n],false)}" +
       "else if(m.t==='answer'&&pend[m.n]){var p=pend[m.n];delete pend[m.n];if(m.ok===true&&typeof m.text==='string')p[0](m.text);else p[1](new Error(String(m.error||'Claude did not answer.')))}});" +
       'return Object.freeze({get options(){return J.parse(J.stringify(opts))},onOptions:function(f){if(typeof f===\'function\')fo.push(f)},' +
       'onAction:function(k,f){add(fa,String(k),f)},onKey:function(k,f){add(fk,String(k),f)},' +
       'status:function(t){send(\'status\',String(t))},log:function(t){send(\'log\',String(t))},' +
+      // kit.panel(element, name, titleBar): a "–" button in the title bar (or the panel's top-right corner) that
+      // minimizes the panel to a widget in the top-left corner, as Kit's own panels do.
+      "panel:function(el,name,bar){if(!el||el.nodeType!==1)throw new Error('kit.panel needs the panel element');if(pn.length>=10)throw new Error('kit.panel: at most 10 panels per tool');" +
+      "var p={el:el,n:pn.length,min:false,d:null,name:String(name===undefined||name===null?'':name).replace(/\\s+/g,' ').slice(0,40)};pn.push(p);" +
+      "var b=document.createElement('button');b.type='button';b.textContent='\\u2013';b.title='Minimize';b.setAttribute('aria-label','Minimize');" +
+      "b.style.cssText='all:unset;box-sizing:border-box;display:inline-grid;place-items:center;flex:none;width:24px;height:24px;margin:0 2px;border-radius:6px;font:700 16px/1 system-ui,sans-serif;color:inherit;background:rgba(127,127,127,.18);cursor:pointer';" +
+      "b.addEventListener('click',function(e){if(!e.isTrusted)return;e.preventDefault();e.stopPropagation();pmin(p)});" +
+      "if(bar&&bar.nodeType===1){var l=bar.lastElementChild;if(l&&l.tagName==='BUTTON')bar.insertBefore(b,l);else bar.appendChild(b)}" +
+      "else{b.style.position='absolute';b.style.top='6px';b.style.right='6px';b.style.zIndex='1';el.appendChild(b)}" +
+      "return Object.freeze({minimize:function(){pmin(p)},restore:function(){pshow(p,true)},get minimized(){return p.min}})}," +
       // kit.ask(prompt, { model, system }): a promise of Claude's answer as text. Kit holds the key and asks.
       "ask:function(p,o){o=o||{};if(!OUT)return Promise.reject(new Error('kit.ask works only in a saved tool that is running'));var n=++asks,q={n:n,prompt:String(p===undefined||p===null?'':p)};" +
       "if(o.model!==undefined)q.model=String(o.model);if(o.system!==undefined)q.system=String(o.system);" +
@@ -777,7 +823,7 @@
     const out = ['Kit version: ' + KIT_VERSION + ' (also shown at the bottom of the Kit menu).', 'Kit menu shortcut: ' + menuShown().map(asstKeyWords).join(' or ') + '. Current site: ' + HOST + '. Kit is ' + (kitPausedHere() ? 'PAUSED on this site, so no tool runs here' : 'on for this site') + '.'];
     out.push('Chat replies: no practical length limit. They show as they arrive, a reply that reaches the most Claude can write at once is continued automatically, and the person can press Stop to end one early and keep what arrived.');
     if (L < 2) out.push(asstMenuWords());
-    out.push('Windows: the menu, the chat, the Video notes panel and the Hide and edit bar can be moved by dragging their title bar, resized from any edge or corner, and put back by double-clicking the title bar. The Claude tool\'s action "windows" puts all of them back.');
+    out.push('Windows: the menu, the chat, the Video notes panel and the Hide and edit bar can be moved by dragging their title bar, resized from any edge or corner, and put back by double-clicking the title bar. Every window and panel has a minimize button (–) that makes it a widget at the top left (Restore or its shortcut brings it back; the chat\'s shows a dot on a new reply). The Claude tool\'s action "windows" restores them all and puts all of them back.');
     const world = asstWorld();
     if (world) out.push(world === 'apart' ? 'Protection on this page: full. Kit runs apart from the page\'s own scripts, which cannot read the API key or press Kit\'s buttons.' : 'Protection on this page: reduced. Tampermonkey is running Kit inside the page, so the API key should only be used on sites the person trusts.');
     for (const def of tools) {
@@ -873,6 +919,7 @@
       '- Apart from kit.ask, it must not make network requests, read cookies, storage, passwords or form values, submit forms, or click buy, submit or delete buttons, unless the person explicitly asks for exactly that. It must never send data anywhere.',
       '- Comment the code in plain language.',
       '- It gets an object kit: kit.options, kit.onOptions(fn), kit.onAction(id, fn), kit.onKey(id, fn), kit.status(text), kit.log(line) (shown in its menu section), kit.data.get(fallback), kit.data.set(value) (this site, 200 KB). The site can see these: nothing secret.',
+      '- Register every floating panel with kit.panel(panel, "Name", titleBar): it adds a minimize button (–).',
       '- kit.ask(prompt, { model: "haiku"|"sonnet"|"opus", system }) resolves to Claude\'s answer (text), asked with the person\'s key, which the tool never sees. Only after they switch on "May ask Claude" in its Settings; else it rejects with an Error saying why. Only when needed; the site sees it.',
       '',
       'UNTRUSTED DATA',
@@ -1651,8 +1698,8 @@
     '.asst-win{position:fixed;right:16px;bottom:calc(16px + var(--lift,0px));z-index:5;width:min(380px,calc(100vw - 24px));max-height:min(560px,calc(100vh - 32px - var(--lift,0px)));display:flex;flex-direction:column;overflow:hidden;animation:rise .18s ease-out}',
     /* with the menu open (top right), the chat moves over so the two sit side by side; on a narrow window they share the
        height. Only while both are where they start: once you have placed either one, nothing moves it for you. */
-    '.root:has(.menu:not([hidden]):not([data-placed])) .asst-win:not([data-placed]){right:448px}',
-    '@media (max-width:860px){.root:has(.menu:not([hidden]):not([data-placed])) .asst-win:not([data-placed]){right:16px;max-height:calc(50vh - 22px - var(--lift,0px))}.root:has(.asst-win:not([hidden]):not([data-placed])) .menu:not([data-placed]){max-height:calc(50vh - 22px)}}',
+    '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .asst-win:not([data-placed]){right:448px}',
+    '@media (max-width:860px){.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .asst-win:not([data-placed]){right:16px;max-height:calc(50vh - 22px - var(--lift,0px))}.root:has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .menu:not([data-placed]){max-height:calc(50vh - 22px)}}',
     '.asst-head{flex:none;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;border-bottom:1px solid var(--line)}',
     '.asst-head>svg{color:var(--acc)}',
     '.asst-title{font-weight:700}',
@@ -1860,12 +1907,14 @@
     asst.win.addEventListener('dragleave', asstDragLeave);
     asst.win._drop = asstDropped;
     asst.place = uiWindow(asst.win, { id: 'chat', handle: el.head, min: { w: 280, h: 220 } });
+    uiMini(asst.win, { id: 'chat', owner: ASST_DEF.id, name: 'Claude chat', bar: el.head }); // its "–" button (see uiMini in CORE 4)
     asstDrawTabs();
   }
 
   function asstOpen(quiet) {
     if (!asst.ctx) return; // the Claude tool is switched off here
     asstBuild();
+    miniShow('chat'); // opened while minimized: it comes back
     asst.open = true;
     const layer = asst.ctx.ui.layer();
     if (asst.win.parentNode !== layer) layer.append(asst.win);
@@ -1889,7 +1938,7 @@
     if (asst.escOff) asst.escOff();
     asst.escOff = null;
   }
-  const asstToggle = () => (asst.open ? asstClose() : asstOpen());
+  const asstToggle = () => (miniShow('chat') ? undefined : asst.open ? asstClose() : asstOpen());
 
   /* ---- the model and the effort (since 1.31.0) ----
      Two small lists under the message box choose them for the chat in front. Each tab keeps its own choice (saved
@@ -2856,6 +2905,7 @@
     asstPush(thinking, tab);
     // A tab that is not in front gets a dot when something new arrives in it.
     const mark = () => {
+      miniDot('chat'); // the chat is minimized: its widget shows a dot until it is brought back
       if (tab === asst.tab || tab.unread || !asst.tabs.includes(tab)) return;
       tab.unread = true;
       asstDrawTabs();

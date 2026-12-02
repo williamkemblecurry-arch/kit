@@ -33,8 +33,8 @@
       '.zh-bubble .b{padding:3px 10px;font-size:14px}',
       '.layer>.zh-card{position:fixed;top:16px;right:16px;width:min(380px,calc(100vw - 24px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden;animation:rise .18s ease-out}',
       // make room for Kit's menu and the chat while they are where they start (as Due soon does)
-      '.root:has(.menu:not([hidden]):not([data-placed])) .layer>.zh-card{right:448px}',
-      '.root:has(.asst-win:not([hidden]):not([data-placed])) .layer>.zh-card{right:412px}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.zh-card{right:448px}',
+      '.root:has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.zh-card{right:412px}',
       '@media (max-width:820px){.root .layer>.zh-card.zh-card{right:12px}}',
       '.zh-head{display:flex;align-items:center;gap:6px;padding:9px 8px 9px 12px;border-bottom:1px solid var(--line)}',
       '.zh-title{flex:1;min-width:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',

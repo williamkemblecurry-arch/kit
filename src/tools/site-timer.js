@@ -18,8 +18,8 @@
       '.layer>.st-pill{position:fixed;right:16px;bottom:16px;display:flex;align-items:center;gap:6px;padding:5px 11px 5px 9px;border-radius:999px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}',
       '.st-pill svg{color:var(--acc)}',
       // Kit's menu (top-right, nearly the full height) would cover it: move it to the menu's left, as the chat does.
-      '.root:has(.menu:not([hidden]):not([data-placed])) .layer>.st-pill{right:448px}',
-      '@media (max-width:860px){.root:has(.menu:not([hidden]):not([data-placed])) .layer>.st-pill{display:none}}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.st-pill{right:448px}',
+      '@media (max-width:860px){.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.st-pill{display:none}}',
       // The limit card: the whole window is dimmed and takes the clicks, so the page behind cannot be used.
       '.layer>.st-veil{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(10,12,14,.45);animation:rise .2s ease-out}',
       '.layer>.st-veil.done{background:rgba(10,12,14,.78)}',
@@ -331,6 +331,7 @@
             const text = h('span', { class: 'st-text' });
             const box = h('div', { class: 'card st-pill', title: 'Time on ' + host + ' today' }, icon(I.clock, 14), text);
             ctx.ui.layer().append(box);
+            ctx.ui.minimize(box, { id: 'pill', end: true }); // a "–" that tucks it away as a widget top left
             pill = { box, text };
           }
           const s = stFmt(used());

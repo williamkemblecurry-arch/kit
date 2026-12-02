@@ -14,10 +14,10 @@
     const GRAB_CSS = [
       '.layer>.grab-panel{position:fixed;top:16px;right:16px;width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden;animation:rise .18s ease-out}',
       // make room for Kit's menu and the chat while they are where they start (as the citation panel does)
-      '.root:has(.menu:not([hidden]):not([data-placed])) .layer>.grab-panel{right:448px}',
-      '.root:has(.asst-win:not([hidden]):not([data-placed])) .layer>.grab-panel{right:412px}',
-      '.root:has(.menu:not([hidden]):not([data-placed])):has(.asst-win:not([hidden]):not([data-placed])) .layer>.grab-panel{right:844px}',
-      '@media (max-width:1210px){.root:has(.menu:not([hidden]):not([data-placed])):has(.asst-win:not([hidden]):not([data-placed])) .layer>.grab-panel{right:448px}}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.grab-panel{right:448px}',
+      '.root:has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.grab-panel{right:412px}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])):has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.grab-panel{right:844px}',
+      '@media (max-width:1210px){.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])):has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.grab-panel{right:448px}}',
       '@media (max-width:820px){.root .layer>.grab-panel.grab-panel{right:12px}}',
       '.grab-head{display:flex;align-items:center;gap:6px;padding:9px 8px 9px 12px;border-bottom:1px solid var(--line)}',
       '.grab-title{flex:1;min-width:0;display:flex;align-items:center;gap:7px;font-weight:700;white-space:nowrap}',

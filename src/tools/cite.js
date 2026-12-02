@@ -298,10 +298,10 @@
     const CITE_CSS = [
       '.layer>.cite-panel{position:fixed;top:16px;right:16px;width:min(400px,calc(100vw - 24px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden;animation:rise .18s ease-out}',
       // make room for Kit's menu and the chat while they are where they start (as Video notes does)
-      '.root:has(.menu:not([hidden]):not([data-placed])) .layer>.cite-panel{right:448px}',
-      '.root:has(.asst-win:not([hidden]):not([data-placed])) .layer>.cite-panel{right:412px}',
-      '.root:has(.menu:not([hidden]):not([data-placed])):has(.asst-win:not([hidden]):not([data-placed])) .layer>.cite-panel{right:844px}',
-      '@media (max-width:1210px){.root:has(.menu:not([hidden]):not([data-placed])):has(.asst-win:not([hidden]):not([data-placed])) .layer>.cite-panel{right:448px}}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.cite-panel{right:448px}',
+      '.root:has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.cite-panel{right:412px}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])):has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.cite-panel{right:844px}',
+      '@media (max-width:1210px){.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])):has(.asst-win:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.cite-panel{right:448px}}',
       '@media (max-width:820px){.root .layer>.cite-panel.cite-panel{right:12px}}',
       '.cite-head{display:flex;align-items:center;gap:6px;padding:9px 8px 9px 12px;border-bottom:1px solid var(--line)}',
       '.cite-title{flex:1;min-width:0;display:flex;align-items:center;gap:7px;font-weight:700;white-space:nowrap}',

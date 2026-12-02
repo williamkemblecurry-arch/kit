@@ -27,8 +27,8 @@
       '.layer>.watcher-pill{position:fixed;right:16px;bottom:16px;max-width:min(470px,calc(100vw - 32px));border-radius:19px;padding:5px;display:flex;flex-direction:column;gap:5px;font-size:12.5px}',
       '.layer>.watcher-card{position:fixed;right:16px;bottom:16px;width:min(348px,calc(100vw - 32px));padding:14px;display:flex;flex-direction:column;gap:11px}',
       // Kit's menu (top-right, nearly the full height) would cover them: move them to its left, as the chat does.
-      '.root:has(.menu:not([hidden]):not([data-placed])) .layer>.watcher-pill,.root:has(.menu:not([hidden]):not([data-placed])) .layer>.watcher-card{right:448px}',
-      '@media (max-width:860px){.root:has(.menu:not([hidden]):not([data-placed])) .layer>.watcher-pill,.root:has(.menu:not([hidden]):not([data-placed])) .layer>.watcher-card{display:none}}',
+      '.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.watcher-pill,.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.watcher-card{right:448px}',
+      '@media (max-width:860px){.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.watcher-pill,.root:has(.menu:not([hidden]):not([data-placed]):not([data-kit-min])) .layer>.watcher-card{display:none}}',
       '.watcher-row{display:flex;align-items:center;gap:8px;padding-left:10px;white-space:nowrap}',
       '.watcher-row svg{color:var(--acc)}',
       '.watcher-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;padding-right:4px}',
@@ -264,6 +264,7 @@
             )
           );
           ctx.ui.layer().append(box);
+          ctx.ui.minimize(box, { id: 'pill', bar: box.lastElementChild, end: true }); // "–" after Stop: a widget top left
           pill = { box, text, changed, changedText };
           return pill;
         }
@@ -566,6 +567,7 @@
             h('div', { class: 'acts' }, h('button', { class: 'b acc watcher-go', type: 'button', text: 'Start watching', onclick: start }), h('button', { class: 'b watcher-cancel', type: 'button', text: 'Cancel', onclick: closeCard }))
           );
           ctx.ui.layer().append(box);
+          ctx.ui.minimize(box, { id: 'card', bar: box.firstElementChild });
           card = { box, offEsc: ctx.onEsc(closeCard) };
           draw();
         }

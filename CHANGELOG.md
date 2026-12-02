@@ -3,6 +3,12 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.33.0 (2026-12-02)
+Every window and panel of Kit's (the menu, the Claude chat, Video notes, the Hide and edit bar, the tools' panels, pills
+and the command palette) has a minimize button (–). It shrinks the panel to a small widget in the top-left corner with
+its name and a Restore button, which brings it back where it was; its shortcut does too, and the chat keeps receiving
+replies (its widget shows a dot). Your own tools can do the same with kit.panel.
+
 ## 1.32.0 (2026-12-02)
 Hide and edit can copy your filters from one site to another. In its part of the menu, open "Filters from other sites",
 open a site, and tick some and click "Copy ticked to this site", click "Copy all to this site", or drag one onto this

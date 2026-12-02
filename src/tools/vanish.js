@@ -1596,7 +1596,7 @@
         ui.bar = h(
           'div',
           { class: 'vanish-bar card', hidden: true },
-          h('div', { class: 'vanish-r1' }, (ui.brand = h('div', { class: 'vanish-brand', title: 'Drag to move. Double-click to put it back.' }, h('span', { class: 'vanish-dot' }), TOOL_NAME, ui.modeTag)), ui.chip, ui.seg),
+          (ui.r1 = h('div', { class: 'vanish-r1' }, (ui.brand = h('div', { class: 'vanish-brand', title: 'Drag to move. Double-click to put it back.' }, h('span', { class: 'vanish-dot' }), TOOL_NAME, ui.modeTag)), ui.chip, ui.seg)),
           ui.tools,
           h(
             'div',
@@ -1616,7 +1616,9 @@
         layer.append(ui.boxLayer, ui.tag, ui.dock);
         // The bar is a window: drag its "Hide and edit" title to move it, drag its left or right edge to change its
         // width (its height follows what is in it). Kit remembers where (see ctx.ui.window).
-        ui.win = ctx.ui.window(ui.dock, { handle: ui.brand, resize: 'x', min: { w: 420, h: 60 }, changed: () => renderBar() });
+        // Its "–" button ends the bar's first row; minimized, the bar waits as a widget in the top-left corner (the
+        // mode you are in carries on).
+        ui.win = ctx.ui.window(ui.dock, { handle: ui.brand, resize: 'x', min: { w: 420, h: 60 }, changed: () => renderBar(), minimize: { el: ui.bar, bar: ui.r1 } });
       }
 
       /* ---- highlight boxes ---- */

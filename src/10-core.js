@@ -284,7 +284,8 @@
         bag.dispose.push(() => target.removeEventListener(type, fn, opts));
       },
       onKey(keyId, handler) {
-        bag.keys.set(keyId, handler);
+        // A panel of this tool that is minimized comes back on the tool's shortcut, instead of the key's usual job.
+        bag.keys.set(keyId, (e) => (miniKey(def.id, keyId) ? undefined : handler(e)));
       },
       keyLabel(keyId) {
         const k = (def.keys || []).find((x) => x.id === keyId);
@@ -327,7 +328,7 @@
         bag.dispose.push(fn);
       },
       onEsc(fn) {
-        const off = pushEsc(fn);
+        const off = pushEsc(fn, def.id);
         bag.dispose.push(off);
         return off;
       },
@@ -444,10 +445,27 @@
         },
         // Makes one of the tool's floating pieces a window the user can move and resize (see uiWindow in CORE 4).
         // Its place is saved under the tool's id (or o.id), and it is let go of when the tool stops.
+        // It also gets a "–" button in its title bar (see uiMini in CORE 4), unless o.minimize is false;
+        // o.minimize may be { el, bar, name }: the part that is hidden, where the button goes, the widget's name.
         window(el, o) {
-          const win = uiWindow(el, Object.assign({ id: def.id }, o || {}));
+          o = o || {};
+          const win = uiWindow(el, Object.assign({ id: def.id }, o));
           bag.dispose.push(() => win.off());
+          if (o.minimize !== false) {
+            const mo = o.minimize && typeof o.minimize === 'object' ? o.minimize : {};
+            const mini = uiMini(mo.el || el, { id: 'win:' + String(o.id || def.id), owner: def.id, name: mo.name || (() => toolName(def)), bar: mo.bar || o.handle || el });
+            bag.dispose.push(() => mini.off());
+            Object.assign(win, { minimize: mini.min, restore: mini.restore, minimized: mini.is });
+          }
           return win;
+        },
+        // A "–" button for a floating piece that is not a window (a pill, the command palette): see uiMini in CORE 4.
+        // o: { bar (where the button goes), end, name, id }. Returns { min(), restore(), is(), off() }.
+        minimize(el, o) {
+          o = o || {};
+          const mini = uiMini(el, { id: 'pc:' + def.id + ':' + String(o.id || 'panel'), owner: def.id, name: o.name || (() => toolName(def)), bar: o.bar || el, end: !!o.end });
+          bag.dispose.push(() => mini.off());
+          return mini;
         },
         // Room kept free along the bottom edge (for a bar of the tool's own): messages and the chat move up by this much.
         lift(px) {
@@ -571,6 +589,7 @@
     up: 'M6 15l6-6 6 6',
     down: 'M6 9l6 6 6-6',
     back: 'M15 6l-6 6 6 6',
+    minus: 'M6 12h12',
   };
 
   const BASE_CSS = [
@@ -599,6 +618,16 @@
     '[data-kit-text] button,[data-kit-text] button *{-webkit-user-select:none;user-select:none;cursor:pointer}',
     '.root.dragging,.root.dragging *{-webkit-user-select:none!important;user-select:none!important}',
     '.view{position:fixed;inset:0;visibility:hidden;pointer-events:none}',
+    /* minimized panels: hidden where they are, with a widget each in the top-left corner (see uiMini in CORE 4) */
+    '[data-kit-min]{display:none!important}',
+    '.kit-minb{width:24px;height:24px}',
+    '.minis{position:fixed;top:12px;left:12px;z-index:7;display:flex;flex-flow:column wrap;align-items:flex-start;align-content:flex-start;gap:6px;max-height:calc(100vh - 24px);pointer-events:none}',
+    '.mini{pointer-events:auto;display:flex;align-items:center;gap:8px;max-width:260px;padding:5px 5px 5px 12px;border-radius:11px;color:var(--fg);animation:rise .18s ease-out}',
+    '.mini-name{flex:1;min-width:0;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.mini-back{padding:4px 9px;font-size:12px}',
+    '.minis.lt{--fg:#1c2226;--mute:#5b666e;--bg:rgba(250,251,252,.97);--raise:rgba(0,0,0,.045);--raise2:rgba(0,0,0,.09);--line:rgba(0,0,0,.13);--focus:#2463c9;color-scheme:light}',
+    '.minis.lt .mini{box-shadow:0 8px 26px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.08)}',
+    '.mini-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px rgba(79,209,197,.25)}',
     /* shared pieces any tool may use */
     '.card{background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 44px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.3);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4)}',
     '.b{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 10px;border-radius:9px;background:var(--raise);white-space:nowrap;transition:background .12s}',
@@ -1085,6 +1114,7 @@
   }
   // Every window back to where it started. Works without reaching any window (from Tampermonkey's toolbar menu).
   function winResetAll() {
+    miniRestoreAll(); // minimized panels come back too
     writeJson(LAYOUT_KEY, {});
     winLayout = {};
     winApplyAll();
@@ -1244,6 +1274,174 @@
     };
   }
 
+  /* ---- minimizing a window or panel (since 1.32.0) ----
+     Every window and panel of Kit's has a "–" button in its title bar. It hides the panel and puts a small widget
+     in the top-left corner of the screen: the panel's name and one Restore button, nothing else to click. Restore
+     brings the panel back exactly as it was (its place and size are not touched while it is away). The widgets
+     stack down from the corner, one under the other. The panel's own shortcut also brings it back, and "Put Kit's
+     windows back where they started" brings every one back. While a panel is minimized its Esc does nothing, so
+     Esc goes to the site. A panel its tool closes (or a tool that stops) takes its widget with it. Nothing about
+     it is saved: a page loaded again shows each panel as its tool does.
+     A record without an element (`tell`) stands for a panel of one of the person's own tools, which lives in the
+     page: Kit only shows its widget and tells the tool when Restore is pressed (see kit.panel in 20-assistant.js). */
+  const minis = new Map(); // id -> { id, owner, el, name, bar, btn, tell, min, widget, dot }
+  let miniWatch = null; // one watcher of Kit's interface, only while something is minimized
+  const miniName = (m) => String((typeof m.name === 'function' ? m.name() : m.name) || 'Panel');
+  // Is this panel minimized right now? (A panel its tool closed, or took away, no longer counts.)
+  const miniIs = (id) => {
+    const m = minis.get(id);
+    return !!(m && m.min);
+  };
+  function miniTray() {
+    ensureUi();
+    if (!ui.minis || !ui.minis.isConnected) {
+      ui.minis = h('div', { class: 'minis', role: 'region', 'aria-label': 'Minimized panels' });
+      ui.root.append(ui.minis);
+    }
+    miniLook();
+    return ui.minis;
+  }
+  // The widgets wear the menu's colours: its light or dark look, its accent, and any colours the person chose.
+  function miniLook() {
+    const t = ui.minis;
+    if (!t) return;
+    const cv = colourVars();
+    const light = cv ? cv.light : menuLight();
+    const acc = MENU_ACCENT[menuPref('accent')];
+    t.classList.toggle('lt', light);
+    t.style.setProperty('--acc', light ? acc[2] : acc[0]);
+    t.style.setProperty('--acc-ink', light ? acc[3] : acc[1]);
+    setColourVars(t, cv && cv.vars);
+  }
+  function miniMin(m) {
+    if (m.min) return;
+    if (m.el && (!m.el.isConnected || m.el.hidden)) return; // nothing on screen to minimize
+    m.min = true;
+    const name = miniName(m);
+    m.dot = h('span', { class: 'mini-dot', hidden: true, 'aria-label': 'New reply' });
+    m.widget = h(
+      'div',
+      { class: 'mini card', 'data-mini': m.id, title: name + ' is minimized' },
+      m.dot,
+      h('span', { class: 'mini-name', text: name }),
+      h('button', { class: 'b mini-back', type: 'button', title: 'Bring back ' + name, 'aria-label': 'Restore ' + name, onclick: () => miniRestore(m, true) }, icon(I.up, 13), 'Restore')
+    );
+    miniTray().append(m.widget);
+    if (m.el) {
+      if (m.el.contains(ui.shadow.activeElement)) ui.shadow.activeElement.blur();
+      m.el.setAttribute('data-kit-min', '');
+      if (!miniWatch) {
+        // A panel its tool hides or takes away while it is minimized: its widget goes too.
+        miniWatch = new MutationObserver(miniSweep);
+        miniWatch.observe(ui.root, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
+      }
+    }
+  }
+  // Brings a minimized panel back. `asked`: by its Restore button or its shortcut (a panel of the person's own
+  // tool is then told to show itself again).
+  function miniRestore(m, asked) {
+    if (!m.min) return false;
+    m.min = false;
+    if (m.widget) m.widget.remove();
+    m.widget = m.dot = null;
+    if (m.el) {
+      m.el.removeAttribute('data-kit-min');
+      for (const w of wins.values()) if (w.el === m.el || w.el.contains(m.el)) winApply(w); // its place, fitted to the screen as it is now
+    }
+    if (asked && m.tell) m.tell();
+    if (miniWatch && !Array.from(minis.values()).some((x) => x.min && x.el)) {
+      miniWatch.disconnect();
+      miniWatch = null;
+    }
+    return true;
+  }
+  function miniSweep() {
+    for (const m of Array.from(minis.values())) if (m.min && m.el && (!m.el.isConnected || m.el.hidden)) miniRestore(m, false);
+  }
+  // Brings back a panel by its id (a tool or the core opening it again). True if it was minimized.
+  const miniShow = (id) => {
+    const m = minis.get(id);
+    return !!m && miniRestore(m, true);
+  };
+  // A shortcut of `owner` was pressed: its minimized panels come back instead of the key doing its usual job.
+  // A key that works only while the menu is open is left alone.
+  function miniKey(owner, keyId) {
+    if (keyId) {
+      const def = allTools().find((d) => d.id === owner);
+      const k = def && (def.keys || []).find((x) => x.id === keyId);
+      if (k && k.menu) return false;
+    }
+    let any = false;
+    for (const m of Array.from(minis.values())) if (m.owner === owner && m.min) any = miniRestore(m, true) || any;
+    return any;
+  }
+  // Every minimized panel back (for "Put Kit's windows back where they started").
+  function miniRestoreAll() {
+    for (const m of Array.from(minis.values())) miniRestore(m, true);
+  }
+  // A dot on the widget: something new arrived while the panel was away (the chat's replies). It goes on Restore.
+  function miniDot(id) {
+    const m = minis.get(id);
+    if (m && m.min && m.dot) m.dot.hidden = false;
+  }
+  // Is every panel of this owner that could be seen minimized? Then its Esc is left to the site.
+  function miniQuiet(owner) {
+    if (!owner) return false;
+    let away = false;
+    for (const m of minis.values()) {
+      if (m.owner !== owner || !m.el) continue;
+      if (m.min) away = true;
+      else if (m.el.isConnected && !m.el.hidden && m.el.getClientRects().length) return false;
+    }
+    return away;
+  }
+  // Gives a window or panel its "–" button.
+  //   el    the panel (a record without one stands for a panel the core cannot reach: see `tell`)
+  //   o     { id, owner (a tool id, or 'menu'), name (text, or a function giving it), bar (where the button goes:
+  //           before the bar's last button, its close button, if it ends with one; at its very end with end: true),
+  //           tell (for a panel without el) }
+  // Returns { min(), restore(), is(), off() }.
+  function uiMini(el, o) {
+    ensureUi();
+    const old = minis.get(String(o.id));
+    if (old) miniOff(old);
+    const m = { id: String(o.id), owner: o.owner, el: el || null, name: o.name, tell: o.tell || null, min: false, widget: null, dot: null, btn: null };
+    minis.set(m.id, m);
+    if (el) {
+      const bar = o.bar || el;
+      m.btn = h(
+        'button',
+        {
+          class: 'ib kit-minb',
+          type: 'button',
+          title: 'Minimize',
+          'aria-label': 'Minimize',
+          onclick: (e) => {
+            evStop(e); // a panel that opens something when clicked (the Due soon pill) does not hear it
+            miniMin(m);
+          },
+          ondblclick: (e) => evStop(e),
+        },
+        icon(I.minus, 15)
+      );
+      const last = bar.lastElementChild;
+      if (!o.end && last && last.tagName === 'BUTTON') bar.insertBefore(m.btn, last);
+      else bar.append(m.btn);
+    }
+    return { min: () => miniMin(m), restore: () => miniRestore(m, true), is: () => m.min, off: () => miniOff(m) };
+  }
+  function miniOff(m) {
+    miniRestore(m, false);
+    if (m.btn) m.btn.remove();
+    if (minis.get(m.id) === m) minis.delete(m.id);
+  }
+  // A minimized panel shown without an element of Kit's (one of the person's own tools): only its widget.
+  function miniOutside(id, owner, name, tell) {
+    const m = uiMini(null, { id, owner, name, tell });
+    miniMin(minis.get(String(id)));
+    return m;
+  }
+
   let menuEscOff = null;
   const menuWatch = new Set(); // tools that want to know when the menu opens (true) or closes (false)
   const tellMenu = (open) => {
@@ -1259,6 +1457,7 @@
   function openMenu(at) {
     if (!IS_TOP) return;
     ensureUi();
+    miniShow('menu'); // opened while minimized: it comes back
     const was = ui.menuOpen;
     if (!ui.menu) {
       ui.menuBody = h('div', { class: 'mb' });
@@ -1269,6 +1468,7 @@
       ui.menu = h('div', { class: 'menu card', hidden: true }, head, ui.menuFind.bar, ui.menuBody);
       ui.root.append(ui.menu);
       ui.menuWin = uiWindow(ui.menu, { id: 'menu', handle: head, min: { w: 300, h: 200 } });
+      uiMini(ui.menu, { id: 'menu', owner: 'menu', name: 'Kit menu', bar: head });
       // "Close when I click outside it" (an option in the menu's settings): a real press anywhere but on Kit.
       window.addEventListener('pointerdown', menuOutside, true);
     }
@@ -1290,7 +1490,7 @@
     ui.menu.hidden = false;
     if (!was) menuPlace();
     ui.menuWin.apply();
-    if (!menuEscOff) menuEscOff = pushEsc(closeMenu);
+    if (!menuEscOff) menuEscOff = pushEsc(closeMenu, 'menu');
     renderMenu();
     if (typeof at === 'string') menuScrollTo(at);
     if (!was) tellMenu(true);
@@ -1313,7 +1513,7 @@
     tellMenu(false);
   }
   function menuOutside(e) {
-    if (!e.isTrusted || !ui.menuOpen || ui.capture || !menuPref('outside') || fromUi(e) || picking.on) return;
+    if (!e.isTrusted || !ui.menuOpen || ui.capture || !menuPref('outside') || fromUi(e) || picking.on || miniIs('menu')) return;
     closeMenu();
   }
   // Brings a tool's part of the menu into view (a built-in tool's, or one of the person's own).
@@ -1373,6 +1573,7 @@
     m.style.setProperty('--acc', light ? acc[2] : acc[0]);
     m.style.setProperty('--acc-ink', light ? acc[3] : acc[1]);
     setColourVars(m, cv && cv.vars);
+    miniLook(); // the widgets of minimized panels wear the same colours
     if (ui.menuKbd) {
       ui.menuKbd.textContent = comboLabel(menuShown()[0]);
       ui.menuKbd.title = 'Opens and closes this menu  (' + combosLabel(menuShown()) + ')';
@@ -1448,6 +1649,7 @@
     for (const v of COLOUR_VARS) ui.root.style.removeProperty(v);
     ui.root.style.colorScheme = cv ? (cv.light ? 'light' : 'dark') : '';
     if (cv) for (const v of COLOUR_VARS) if (cv.vars[v]) ui.root.style.setProperty(v, cv.vars[v]);
+    miniLook();
   }
 
   // Where the menu opens. "Where it was last" keeps the place it was dragged to; the others put it at that spot
@@ -1534,7 +1736,7 @@
     }
     if (hasWords(MENU_SETTINGS_WORDS, menuWords())) menuPage('settings');
   }
-  const toggleMenu = () => (ui.menuOpen ? closeMenu() : openMenu());
+  const toggleMenu = () => (miniShow('menu') ? undefined : ui.menuOpen ? closeMenu() : openMenu());
 
   function optionControl(def, o, ctx) {
     const cur = ctx ? ctx.opt(o.id) : (settings.tools[def.id] && settings.tools[def.id].opts && settings.tools[def.id].opts[o.id] !== undefined ? settings.tools[def.id].opts[o.id] : o.default);
@@ -2346,7 +2548,9 @@
   }
 
   const escStack = [];
-  function pushEsc(fn) {
+  const escOwner = new WeakMap(); // an Esc handler -> the tool (or 'menu') whose panel it closes
+  function pushEsc(fn, owner) {
+    if (owner) escOwner.set(fn, owner);
     escStack.push(fn);
     return () => {
       const i = escStack.lastIndexOf(fn);
@@ -2470,9 +2674,13 @@
       quiet = used !== 'free';
     }
     if (e.key === 'Escape' && escStack.length && !e.altKey && !e.ctrlKey && !e.metaKey) {
-      swallow(e);
-      escStack[escStack.length - 1]();
-      return;
+      // The latest Esc wins, unless its panel is minimized: then the one before it, or the site, hears Esc.
+      for (let i = escStack.length - 1; i >= 0; i--) {
+        if (miniQuiet(escOwner.get(escStack[i]))) continue;
+        swallow(e);
+        escStack[i]();
+        return;
+      }
     }
     if (fireKey(e, false, typing || inUi, quiet ? mode.bag : null)) return;
     if (relayTool(e)) return; // in a frame: a shortcut of a tool that lives in the top window is handed up
