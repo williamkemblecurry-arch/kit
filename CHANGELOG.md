@@ -3,6 +3,11 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.36.0 (2026-12-03)
+In the Claude chat, a "Change Kit itself" card is marked "Sent to Claude Code ✓" with the date and time once you press
+its button, and the button becomes "Send again" in case Claude Code did not open. The mark stays after a reload, in other
+tabs and in Chats, and a new card asking for something you already sent says when you sent it.
+
 ## 1.35.0 (2026-12-03)
 Grab all files in Outlook: if an email shows only some attachments, Kit presses "Show all" first so every one is listed.
 Picture, audio and video attachments are listed only when "Include pictures, audio and video" is on (Kit says how many

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.35.0
+// @version      1.36.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -243,7 +243,7 @@
       const v = typeof GM_info === 'object' && GM_info && GM_info.script ? GM_info.script.version : null;
       if (typeof v === 'string' && /^[0-9][0-9A-Za-z.+-]{0,30}$/.test(v)) return v;
     } catch (_) {}
-    return '1.35.0';
+    return '1.36.0';
   })();
   const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
   // The version of Kit that is installed (since 1.21.0): what Tampermonkey says, else the one build.js wrote in.
@@ -3594,7 +3594,7 @@
     id: 'claude',
     name: 'Claude',
     blurb: 'Chat with Claude about this page and your tools. It can make new tools for you.',
-    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Every window and panel has a minimize button (–) that makes it a small widget at the top left; Restore there, or its shortcut, brings it back. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. Several chats can be open at once in tabs along the top: + starts a new one, × closes a tab (the chat stays saved), and a reply keeps arriving in a tab that is not in front, which shows a dot until you look. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived. To show Claude a file, drag it onto the chat or press the paperclip: PDFs, pictures (PNG, JPG, GIF, WebP) and plain text files go with your next message (only their names are kept in the saved chat). With the Claude app, add files in the app instead. Under the message box, two small lists choose the model and the effort for the chat in front: effort is how much Claude thinks before answering (low is faster and cheaper, high is slower and more careful). Each tab keeps its own choice, and the choice of the chat in front is also this tool\'s Model and Effort options (changing those changes the chat in front, and a new tab starts with them). With the Claude app the two lists are hidden, since the app chooses for itself.',
+    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Every window and panel has a minimize button (–) that makes it a small widget at the top left; Restore there, or its shortcut, brings it back. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. Several chats can be open at once in tabs along the top: + starts a new one, × closes a tab (the chat stays saved), and a reply keeps arriving in a tab that is not in front, which shows a dot until you look. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Once pressed, that card is marked as sent with the date and time (also after a reload and in Chats), and its button becomes Send again in case Claude Code did not open; a new card asking for something already sent says when it was sent. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived. To show Claude a file, drag it onto the chat or press the paperclip: PDFs, pictures (PNG, JPG, GIF, WebP) and plain text files go with your next message (only their names are kept in the saved chat). With the Claude app, add files in the app instead. Under the message box, two small lists choose the model and the effort for the chat in front: effort is how much Claude thinks before answering (low is faster and cheaper, high is slower and more careful). Each tab keeps its own choice, and the choice of the chat in front is also this tool\'s Model and Effort options (changing those changes the chat in front, and a new tab starts with them). With the Claude app the two lists are hidden, since the app chooses for itself.',
     keys: [{ id: 'open', label: 'Open or close the chat', combo: { code: 'KeyM', alt: true, shift: true } }],
     options: [
       { id: 'model', label: 'Model', type: 'select', default: ASST_MODELS[0][0], choices: ASST_MODELS },
@@ -5229,6 +5229,9 @@
     '.asst-cnote{font-size:12px;line-height:1.5;color:var(--mute);overflow-wrap:anywhere}',
     '.asst-cnote.ok{color:#bff3ec}',
     '.asst-cnote.low{color:#ffcf99}',
+    '.asst-cnote.again{color:#ffcf99;font-weight:650}',
+    '.asst-card.code.sent{opacity:.7}',
+    '.asst-card.code.sent:hover,.asst-card.code.sent:focus-within{opacity:1}',
     '.asst-what{font-weight:650;line-height:1.45;overflow-wrap:anywhere}',
     '.asst-sel{font:500 12px/1.4 var(--mono);overflow-wrap:anywhere;color:#bff3ec}',
     '.asst-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
@@ -5429,6 +5432,7 @@
     // The open tabs follow you from page to page and from site to site; anything said in them elsewhere is added.
     const store = asstChats();
     for (const tab of asst.tabs) asstLoadTab(tab, store);
+    asstCodeCardsAgain(); // a request may have been sent from another page meanwhile
     asst.tab.scroll = -1; // opening the chat shows the end of the conversation in front
     asstFront(asst.tab);
     if (asst.chatsOn) asstDrawChats();
@@ -5974,6 +5978,8 @@
       }
       const chat = { id: c.id, title: asstTitle(typeof c.title === 'string' ? c.title : ''), at: asstNum(c.at), updated: asstNum(c.updated), site: asstOkSite(c.site) && c.site !== '*' ? c.site : '', items };
       for (const k of ASST_PICKS) if (asstOk(k, c[k])) chat[k] = c[k]; // the model and effort chosen for this chat
+      const sent = asstSentList(c.sent);
+      if (sent.length) chat.sent = sent; // requests sent to Claude Code from this chat (since 1.36.0)
       out.chats.push(chat);
     }
     return out;
@@ -6117,7 +6123,7 @@
     for (const it of items.slice(tab.drawn)) {
       if (it.role === 'user') tab.items.push({ kind: 'user', text: it.text, files: it.files });
       else if (it.stopped) tab.items.push({ kind: 'claude', text: it.text }, { kind: 'note', text: 'Stopped.' }); // never made into cards
-      else for (const p of asstParse(it.text)) tab.items.push(Object.assign(p, { old: true }));
+      else for (const p of asstParse(it.text)) tab.items.push(Object.assign(p, { old: true, chat: tab.id }));
     }
     if (tab.items.length > 200) tab.items.splice(0, tab.items.length - 200);
     tab.drawn = items.length;
@@ -6362,7 +6368,7 @@
   /* ---- sending ---- */
   function asstShowReply(text, cut, tab) {
     const parts = asstParse(text);
-    for (const p of parts) asstPush(p, tab);
+    for (const p of parts) asstPush(Object.assign(p, { chat: (tab || asst.tab).id }), tab);
     if (!parts.length) asstPush({ kind: 'note', text: 'Claude sent an empty answer. Try asking again in other words.' }, tab);
     if (cut) asstPush({ kind: 'note', text: 'The answer was cut short because it was long. Ask for something smaller.' }, tab);
   }
@@ -6817,15 +6823,97 @@
     }
     return link;
   }
+  /* ---- which requests were already sent to Claude Code (since 1.36.0) ----
+     Pressing a card's button is written into its saved chat as { k, at }: the request in a plain form (lower case,
+     words only, cut at 3,000 characters) and when it was pressed. A card whose request is in its own chat's list
+     shows as sent; a card asking for the same or nearly the same thing as one sent from any saved chat says so. */
+  const ASST_SENT_MAX = 50; // marks kept per chat
+  const asstSentKey = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().slice(0, 3000);
+  function asstSentList(list) {
+    const out = [];
+    for (const e of Array.isArray(list) ? list : []) {
+      if (e && typeof e === 'object' && typeof e.k === 'string' && e.k && e.k.length <= 3000 && asstNum(e.at) && !out.some((x) => x.k === e.k)) out.push({ k: e.k, at: e.at });
+    }
+    return out.slice(-ASST_SENT_MAX);
+  }
+  // Nearly the same: the same words in nearly the same order (pairs of neighbouring words, 85 in 100 shared).
+  // Short requests count only when they are the same.
+  function asstSameAsk(a, b) {
+    if (a === b) return true;
+    const pairs = (k) => {
+      const w = k.split(' ');
+      const set = new Set();
+      for (let i = 1; i < w.length; i++) set.add(w[i - 1] + ' ' + w[i]);
+      return set;
+    };
+    const x = pairs(a);
+    const y = pairs(b);
+    if (x.size < 5 || y.size < 5) return false;
+    let both = 0;
+    for (const p of x) if (y.has(p)) both++;
+    return (2 * both) / (x.size + y.size) >= 0.85;
+  }
+  // For one card: when it was sent from its own chat (0 if not), and when the same request was sent before.
+  function asstSentInfo(item, store) {
+    const key = asstSentKey(item.request);
+    let at = item.sentAt || 0;
+    let before = 0;
+    let alike = false;
+    for (const c of (store || asstChats()).chats) {
+      for (const e of c.sent || []) {
+        if (c.id === item.chat && e.k === key) at = Math.max(at, e.at);
+        else if (asstSameAsk(key, e.k) && e.at > before) {
+          before = e.at;
+          alike = e.k !== key;
+        }
+      }
+    }
+    return { at, before, alike };
+  }
+  // The button was pressed: the mark goes into the saved chat (the link itself opens Claude Code as before).
+  function asstMarkSent(item) {
+    const at = Date.now();
+    item.sentAt = at;
+    const k = asstSentKey(item.request);
+    if (k && asstOkId(item.chat)) {
+      asstChangeChats((s) => {
+        const chat = s.chats.find((c) => c.id === item.chat);
+        if (!chat) return; // (the chat was deleted; the card still shows it was sent, on this page)
+        chat.sent = (chat.sent || []).filter((e) => e.k !== k).concat({ k, at }).slice(-ASST_SENT_MAX);
+      });
+    }
+    setTimeout(() => asstRedraw(item), 0); // after the browser has followed the link
+  }
+  // Code cards drawn again from what is saved, when a chat changed elsewhere or the chat opens.
+  function asstCodeCardsAgain() {
+    let store = null;
+    for (const tab of asst.tabs) {
+      for (const item of tab.items) {
+        if (item.kind !== 'coderequest' || !item.node) continue;
+        item.store = store = store || asstChats(); // read once for all of them
+        asstRedraw(item);
+        item.store = null;
+      }
+    }
+  }
   function asstCodeCard(item) {
+    const info = asstSentInfo(item, item.store);
+    const link = (label, title) => h('a', { class: 'b' + (info.at ? '' : ' acc'), href: asstCodeLink(item.request, item.summary), target: '_blank', rel: 'noopener noreferrer', title, onclick: () => asstMarkSent(item) }, label);
     return h(
       'div',
-      { class: 'asst-card code' },
+      { class: 'asst-card code' + (info.at ? ' sent' : '') },
       h('div', { class: 'asst-ctitle', text: 'Change Kit itself' }),
       item.summary ? h('div', { class: 'asst-cnote', text: item.summary }) : null,
       h('div', { class: 'asst-cnote low', text: 'This changes Kit itself, not one of your tools. Claude Code makes the change in ' + asstRepo() + ', and it reaches Tampermonkey after its next update check. Read the request before you send it.' }),
       h('div', { class: 'asst-raw', text: item.request }),
-      h('div', { class: 'asst-row' }, h('span', { class: 'grow' }), h('a', { class: 'b acc', href: asstCodeLink(item.request, item.summary), target: '_blank', rel: 'noopener noreferrer' }, 'Open in Claude Code'))
+      !info.at && info.before ? h('div', { class: 'asst-cnote again', text: (info.alike ? 'You sent a request very like this on ' : 'You already sent this on ') + asstWhen(info.before) + '.' }) : null,
+      h(
+        'div',
+        { class: 'asst-row' },
+        info.at ? h('span', { class: 'asst-cnote ok asst-sentmark', text: 'Sent to Claude Code ✓ ' + asstWhen(info.at) }) : null,
+        h('span', { class: 'grow' }),
+        info.at ? link('Send again', 'Open Claude Code with this request again, in case it did not open the first time') : link('Open in Claude Code', 'Open Claude Code with this request written in')
+      )
     );
   }
 
@@ -7396,6 +7484,7 @@
         if (!remote || !asst.ctx || !asst.open || !asst.tabsRead) return;
         const store = asstChats();
         for (const tab of asst.tabs) asstLoadTab(tab, store);
+        asstCodeCardsAgain();
         asstDrawTabs();
         if (asst.chatsOn) asstDrawChats();
       });
