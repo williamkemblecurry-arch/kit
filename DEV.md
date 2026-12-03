@@ -88,6 +88,8 @@ Kit.tool({
       repeat: false,                // optional: true = fire again while the key is held
       menu: false,                  // optional: true = a "menu key", see "Shortcuts" below
       handUp: false },              // optional: true = the tool's part in a frame may hand this key up, see "Frames" below
+                                    // restore: false (optional, since 1.37.0): pressing it does its job even while a panel of
+                                    // the tool is minimized, instead of bringing the panel back (Page zoom's keys)
   ],
   options: [                     // shown in the menu; changing one restarts the tool
     { id: 'speed', label: 'Preferred speed', type: 'number', default: 1.8, min: 0.1, max: 4, step: 0.1 },
@@ -107,9 +109,9 @@ Kit.tool({
 Modifier shortcuts already taken (do not reuse): Alt+Shift+K and Ctrl+Shift+K (Kit menu), Alt+Shift+H and Ctrl+Shift+H
 (Hide and edit; the old separate Vanish script uses the same two), Alt+Shift+L (clean links), Alt+Shift+M (the Claude
 chat), Alt+Shift+N (Video notes), Alt+Shift+C (Copy with source), Alt+Shift+R (Citation maker), Alt+Shift+Q (Send to
-Claude), Alt+Shift+W (Page watcher), Alt+Shift+G (Grab all files), Alt+Shift+Y (Highlighter), Alt+Shift+U (Copy unlocker), Alt+Shift+S (Stay put), Alt+Shift+D (Due soon), Alt+Shift+J (Chinese reading helper), Alt+Shift+P (Command palette). On a
+Claude), Alt+Shift+W (Page watcher), Alt+Shift+G (Grab all files), Alt+Shift+Y (Highlighter), Alt+Shift+U (Copy unlocker), Alt+Shift+S (Stay put), Alt+Shift+D (Due soon), Alt+Shift+J (Chinese reading helper), Alt+Shift+P (Command palette), Alt+Shift+=, Alt+Shift+- and Alt+Shift+0 (Page zoom). On a
 Mac every Alt+Shift default also answers to Control+Shift with the same letter (see below), so there Control+Shift+K, H, L,
-M, N, C, R, Q, W, G, Y, U, S, D, J and P are taken too. Avoid Alt+Shift+T, B, A, I (browser shortcuts on
+M, N, C, R, Q, W, G, Y, U, S, D, J, P, =, - and 0 are taken too. Avoid Alt+Shift+T, B, A, I (browser shortcuts on
 Windows). Your spec lists yours. Menu keys taken (single keys that work only while Kit's menu is open): H, E, F, C
 (Hide and edit). Single keys taken while a video is on the page, and never while typing: D, S, R, G, X, Z, P (Video
 keys) and N (Video notes); with no video they go to the site untouched.

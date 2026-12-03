@@ -1007,7 +1007,8 @@
   }
 
   /* ---- the menu (top window only) ---- */
-  const comboLabel = (c) => (IS_MAC ? (c.ctrl ? '⌃' : '') + (c.alt ? '⌥' : '') + (c.shift ? '⇧' : '') + (c.meta ? '⌘' : '') : (c.ctrl ? 'Ctrl+' : '') + (c.alt ? 'Alt+' : '') + (c.shift ? 'Shift+' : '') + (c.meta ? 'Win+' : '')) + String(c.code).replace(/^Key|^Digit/, '').replace(/^Arrow/, '');
+  const KEY_SIGNS = { Equal: '=', Minus: '-' }; // keys shown by the sign on them rather than their name
+  const comboLabel = (c) => (IS_MAC ? (c.ctrl ? '⌃' : '') + (c.alt ? '⌥' : '') + (c.shift ? '⇧' : '') + (c.meta ? '⌘' : '') : (c.ctrl ? 'Ctrl+' : '') + (c.alt ? 'Alt+' : '') + (c.shift ? 'Shift+' : '') + (c.meta ? 'Win+' : '')) + (KEY_SIGNS[c.code] || String(c.code).replace(/^Key|^Digit/, '').replace(/^Arrow/, ''));
 
   function switchEl(checked, title, onchange) {
     const b = h('button', { class: 'sw', type: 'button', role: 'switch', 'aria-checked': String(!!checked), title, onclick: () => onchange(b.getAttribute('aria-checked') !== 'true') }, h('span', { class: 'track' }, h('span', { class: 'knob' })));
@@ -1364,12 +1365,13 @@
     return !!m && miniRestore(m, true);
   };
   // A shortcut of `owner` was pressed: its minimized panels come back instead of the key doing its usual job.
-  // A key that works only while the menu is open is left alone.
+  // A key that works only while the menu is open is left alone, and so is a key declared with `restore: false`
+  // (Page zoom's: its keys change the page's size, and its bar may stay tucked away meanwhile).
   function miniKey(owner, keyId) {
     if (keyId) {
       const def = allTools().find((d) => d.id === owner);
       const k = def && (def.keys || []).find((x) => x.id === keyId);
-      if (k && k.menu) return false;
+      if (k && (k.menu || k.restore === false)) return false;
     }
     let any = false;
     for (const m of Array.from(minis.values())) if (m.owner === owner && m.min) any = miniRestore(m, true) || any;

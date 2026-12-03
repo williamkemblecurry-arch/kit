@@ -3,6 +3,11 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.37.0 (2026-12-03)
+New tool, Page zoom: a small − 100% + bar at the top of each page makes all of the page's text, buttons and pictures
+smaller or bigger together, like Command − and Command =, and Kit remembers the size for each site. Its shortcuts are
+Option+Shift+= (bigger), Option+Shift+− (smaller) and Option+Shift+0 (normal size).
+
 ## 1.36.0 (2026-12-03)
 In the Claude chat, a "Change Kit itself" card is marked "Sent to Claude Code ✓" with the date and time once you press
 its button, and the button becomes "Send again" in case Claude Code did not open. The mark stays after a reload, in other
