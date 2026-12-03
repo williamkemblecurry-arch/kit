@@ -3,6 +3,14 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.39.0 (2026-12-03)
+New tool, Save page as PDF (Control+Shift+F on a Mac, Alt+Shift+F elsewhere): it stretches out boxes that scroll, loads
+waiting pictures, leaves out floating bars and pop-ups, keeps colours, and opens the browser's Save as PDF box with the
+name "Page title - date" filled in; its Downloads list in the menu shows the pages you saved. In the Claude chat, asking
+for a new tool now gives a Claude Code card by default (tick "Make tools here instead of Claude Code" under the message
+box to make it in the chat as before), and every Claude Code card estimates how long the change takes to reach you,
+learning from how long your last 20 requests really took.
+
 ## 1.38.0 (2026-12-03)
 Hide and edit's "Filters from other sites" is redesigned: each site shows its picture or letter and counts by kind, each
 filter says in plain words what it hides, whether it is on there and when it was added, and you can search every site,
