@@ -3,6 +3,11 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.44.0 (2026-12-03)
+Kit zoom now changes only the text and details inside Kit's windows, not the windows themselves: each window and panel
+keeps its width, height and place, more fits in at a smaller size, and at a bigger size the inside scrolls. Title bars
+stay at their normal size, so their buttons are always easy to click.
+
 ## 1.43.0 (2026-12-03)
 The Kit menu is calmer: tools you use most now come first (recent use counts most), each shows a small use count, and
 "Suggested here" at the top offers your 3 favourite tools for the site you are on. Tools that work by themselves sit in

@@ -1,10 +1,13 @@
-    // Kit zoom: makes all of Kit's own windows and panels smaller or bigger together (the menu, the Claude chat,
-    // Video notes, the Hide and edit bar, every tool's panel and card, the panels of your own tools, and Kit's
-    // messages). The website itself is never changed: the browser's own Command − and Command = do that.
+    // Kit zoom: makes the text and details inside all of Kit's windows and panels smaller or bigger together (the
+    // menu, the Claude chat, Video notes, the Hide and edit bar, every tool's panel and card, the panels of your own
+    // tools, and Kit's messages). Since 1.44.0 the windows themselves keep their width, height and place on screen:
+    // at a smaller size more fits in, at a bigger size the content scrolls inside the window. The website itself is
+    // never changed: the browser's own Command − and Command = do that.
     //
-    // How it works, in plain words: the core draws every window and panel of Kit's with the CSS "zoom" property set
-    // to one shared size, and puts small − 100% + buttons in each title bar (see "Kit zoom" in src/10-core.js). This
-    // tool keeps that size: it is saved once for all of Kit, on every site, and nothing leaves the computer.
+    // How it works, in plain words: the core draws what is inside every window and panel of Kit's with the CSS
+    // "zoom" property set to one shared size (each title bar stays at its normal size), and puts small − 100% +
+    // buttons in each title bar (see "Kit zoom" in src/10-core.js). This tool keeps that size: it is saved once for
+    // all of Kit, on every site, and nothing leaves the computer.
 
     const KZOOM_STEPS = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200]; // the browser's own steps, in percent
     const KZOOM_CSS = ['.kzoom-panel{font-size:12.5px}', '.kzoom-panel b{font-variant-numeric:tabular-nums}'].join('\n');
@@ -23,8 +26,8 @@
     Kit.tool({
       id: 'zoom',
       name: 'Kit zoom',
-      blurb: 'Makes all of Kit\'s windows and panels smaller or bigger together. The website stays as it is.',
-      help: 'Kit zoom shrinks or grows all of Kit\'s own windows and panels at once: this menu, the Claude chat, Video notes, the Hide and edit bar, every tool\'s panel and card, the panels of your own tools, and Kit\'s messages. It uses the same steps as the browser: 50, 67, 75, 80, 90, 100, 110, 125, 150, 175 and 200%. Each Kit window has small − 100% + buttons in its title bar, next to its – (minimize) button: − makes Kit smaller, + makes it bigger, and clicking the percentage goes back to 100%. Its shortcuts do the same, and so do the Bigger, Smaller and Normal size buttons in its part of the menu, which also shows the size. The size is the same for all of Kit and is remembered on every site. The website itself never changes size: for that, use the browser\'s own Command − and Command = (Control − and Control = on Windows). Windows still move, resize and minimize as usual at any size, and stay on the screen.',
+      blurb: 'Makes the text and details inside Kit\'s windows smaller or bigger. The windows and the website keep their size.',
+      help: 'Kit zoom changes the size of the text and details inside Kit\'s windows and panels (text, buttons, icons, spacing, tiles and cards), not the windows themselves: this menu, the Claude chat, Video notes, the Hide and edit bar, every tool\'s panel and card, the panels of your own tools, and Kit\'s messages. Each window keeps its width, height and place on the screen: at a smaller size more fits in it, and at a bigger size what is inside scrolls if it needs to. Title bars stay at their normal size, so their buttons are always easy to click. It uses the same steps as the browser: 50, 67, 75, 80, 90, 100, 110, 125, 150, 175 and 200%. Each Kit window has small − 100% + buttons in its title bar, next to its – (minimize) button: − makes what is inside smaller, + makes it bigger, and clicking the percentage goes back to 100%. Its shortcuts do the same, and so do the Bigger, Smaller and Normal size buttons in its part of the menu, which also shows the size. The size is the same for all of Kit and is remembered on every site. The website itself never changes size: for that, use the browser\'s own Command − and Command = (Control − and Control = on Windows). Windows still move, resize, minimize and go back to their place (double-click the title bar) as usual at any size, and stay on the screen.',
       keys: [
         { id: 'bigger', label: 'Make Kit bigger', combo: { code: 'Equal', alt: true, shift: true }, repeat: true, restore: false },
         { id: 'smaller', label: 'Make Kit smaller', combo: { code: 'Minus', alt: true, shift: true }, repeat: true, restore: false },

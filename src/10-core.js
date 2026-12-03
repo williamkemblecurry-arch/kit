@@ -762,10 +762,11 @@
     /* minimized panels: hidden where they are, with a widget each in the top-left corner (see uiMini in CORE 4) */
     '[data-kit-min]{display:none!important}',
     '.kit-minb{width:24px;height:24px}',
-    /* Kit zoom (since 1.41.0): one size for all of Kit's windows and panels (see "Kit zoom" in CORE 4) */
+    /* Kit zoom (since 1.41.0; since 1.44.0 what is inside each window, never the window): see "Kit zoom" in CORE 4 */
     '.root{--kz:1;--kzv:1}',
-    '[data-kz]{zoom:var(--kzv);--kz:var(--kzv)}',
-    '[data-kz] [data-kz]{zoom:1}',
+    '[data-kz]>:not(.kit-rz):not([data-kz-bar]){zoom:var(--kzv);--kz:var(--kzv)}',
+    '[data-kz] [data-kz]>:not(.kit-rz):not([data-kz-bar]){zoom:1}',
+    '[data-kz]>* [data-kz-bar]{zoom:calc(1 / var(--kzv));--kz:1}',
     '.kit-zoom{display:inline-flex;align-items:center;flex:none;gap:0;margin:0 2px}',
     '.root:not(.kz-on) .kit-zoom{display:none}',
     '.kit-zoom .ib{width:22px;height:22px}',
@@ -855,7 +856,8 @@
     '.note{font-size:12px;color:var(--mute);line-height:1.5}',
     '.tag{font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:999px;background:rgba(255,255,255,.12);color:var(--mute);white-space:nowrap}',
     /* the menu's search bar, Settings boxes and settings page (since 1.25.0) */
-    '.menu>.mh,.menu>.msearch,.menu>.mb{zoom:var(--mz,1)}',
+    '.menu>.mh{zoom:var(--mz,1)}',
+    '.menu[data-kz]>.msearch,.menu[data-kz]>.mb{zoom:calc(var(--mz,1) * var(--kzv))}',
     '.menu.at-left:not([data-placed]){left:16px;right:auto}',
     '.menu.at-center:not([data-placed]){right:auto;left:calc(50% - min(var(--mw,420px),100vw - 24px) / 2)}',
     '.mgear.on{color:var(--acc);background:var(--raise2)}',
@@ -1228,13 +1230,13 @@
       else s.setProperty(prop, value);
     }
   };
-  // Kit zoom: a window drawn bigger or smaller counts its own lengths (left, width...) in its own pixels, each
-  // `z` screen pixels wide. So a place on screen is divided by z before it is set, and its own sizes (offsetWidth)
-  // are multiplied by z to know how much of the screen they take. Saved places keep the distance from the corner
-  // in screen pixels and the size in the window's own pixels, so a zoomed window keeps its corner and grows.
+  // Kit zoom: since 1.44.0 only what is inside a window is drawn bigger or smaller, never the window itself, so a
+  // window's own lengths (left, width...) are screen pixels and `z` is 1. A piece inside a zoomed part would count
+  // its lengths in its own pixels, each `z` screen pixels wide: a place on screen is divided by z before it is set,
+  // and its own sizes (offsetWidth) are multiplied by z to know how much of the screen they take.
   const KZ_STEPS = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200]; // Kit zoom's steps, the browser's own, in percent
   const kz = { pct: 100, change: null, groups: new Set() }; // Kit zoom right now (see "Kit zoom" further down)
-  const winZ = (el) => (el.closest('[data-kz]') ? kz.pct / 100 : 1);
+  const winZ = (el) => (el.parentElement && el.parentElement.closest('[data-kz]') ? kz.pct / 100 : 1);
   const winPx = (n, z) => Math.round((n / z) * 100) / 100 + 'px';
   // Puts one window where it is saved (fitted to the screen), or back where its stylesheet puts it.
   function winApply(w) {
@@ -1244,6 +1246,7 @@
     if (!p) {
       for (const prop of WIN_PROPS) winSet(s, prop, '');
       el.removeAttribute('data-placed');
+      winKzPin(w);
       return;
     }
     el.setAttribute('data-placed', '');
@@ -1260,6 +1263,7 @@
     const left = p.ax === 'left' ? p.x : p.ax === 'right' ? v.w - p.x - rw : (v.w - rw) / 2 + p.x;
     winSet(s, 'left', winPx(winClamp(left, 0, v.w - rw), z));
     if (tall) {
+      w.kzH = false; // a height of its own: Kit zoom has nothing to keep
       winSet(s, 'max-height', 'none');
       const rh = el.offsetHeight * z;
       winSet(s, 'top', winPx(winClamp(p.ay === 'top' ? p.y : v.h - p.y - rh, 0, v.h - rh), z));
@@ -1271,6 +1275,26 @@
     winSet(s, p.ay === 'top' ? 'top' : 'bottom', winPx(y, z));
     winSet(s, p.ay === 'top' ? 'bottom' : 'top', 'auto');
     winSet(s, 'max-height', winPx(v.h - y, z));
+    winKzPin(w);
+  }
+  // Kit zoom (since 1.44.0) keeps a window whose height follows what is in it (the menu, the chat) at the height it
+  // would have at 100%: measured with Kit zoom undone for a moment inside it, then set as its height, so more fits
+  // in at a smaller size and a bigger size scrolls. At 100% (or for a bar that only resizes sideways) it follows
+  // its content again. Measured again when what is inside changes (see uiWindow).
+  function winKzPin(w) {
+    const el = w.el;
+    const s = el.style;
+    if (kz.pct === 100 || w.resize !== 'both' || !el.isConnected || !el.getClientRects().length) {
+      if (w.kzH && kz.pct === 100) winSet(s, 'height', '');
+      if (kz.pct === 100) w.kzH = false;
+      return;
+    }
+    s.setProperty('--kzv', '1');
+    s.removeProperty('height');
+    const natural = el.offsetHeight;
+    s.removeProperty('--kzv');
+    w.kzH = true;
+    winSet(s, 'height', natural + 'px');
   }
   function winApplyAll() {
     for (const w of wins.values()) if (!winDrag || winDrag.w !== w) winApply(w);
@@ -1324,7 +1348,7 @@
     const s = w.el.style;
     const v = winView();
     const z = winZ(w.el); // (everything below is in screen pixels until it is set: see winZ)
-    const tall = w.resize === 'both' && (w.el.style.height !== '' || /[ns]/.test(d.edge || ''));
+    const tall = w.resize === 'both' && ((w.el.style.height !== '' && !w.kzH) || /[ns]/.test(d.edge || ''));
     let left = r.left;
     let top = r.top;
     let width = r.width;
@@ -1400,7 +1424,7 @@
   // Returns { apply, place(p), get(), reset(), off() }.
   function uiWindow(el, o) {
     ensureUi();
-    el.setAttribute('data-kz', ''); // Kit zoom sizes it (see winZ)
+    el.setAttribute('data-kz', ''); // Kit zoom sizes what is inside it (see "Kit zoom" below)
     const w = { id: String(o.id), el, handle: o.handle || el, resize: o.resize === 'x' || o.resize === false ? o.resize : 'both', min: { w: (o.min && o.min.w) || 220, h: (o.min && o.min.h) || 120 }, changed: o.changed, parts: [] };
     wins.set(w.id, w);
     const listen = (node, edge) => {
@@ -1411,6 +1435,7 @@
       node.addEventListener('lostpointercapture', (e) => winEnd(e, false));
     };
     w.handle.setAttribute('data-kit-handle', '');
+    if (w.handle !== el) w.handle.setAttribute('data-kz-bar', ''); // the title bar stays at its normal size
     listen(w.handle, null);
     w.handle.addEventListener('dblclick', (e) => {
       if (!e.isTrusted) return;
@@ -1439,6 +1464,18 @@
       });
     }
     if (ui.watchWins) ui.watchWins.observe(el); // a window that is shown (or changes size) is fitted again
+    // At a Kit zoom other than 100%, a window that follows its content keeps the height it would have at 100%
+    // (winKzPin), so a change inside it (a reply, a part opened) measures it again, at most once a frame.
+    if (typeof MutationObserver === 'function') {
+      w.kzWatch = new MutationObserver((list) => {
+        if (kz.pct === 100 || w.resize !== 'both' || w.kzFrame || list.every((r) => r.target === el)) return;
+        w.kzFrame = requestAnimationFrame(() => {
+          w.kzFrame = 0;
+          if (wins.get(w.id) === w && (!winDrag || winDrag.w !== w)) winApply(w);
+        });
+      });
+      w.kzWatch.observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'open'] });
+    }
     winApply(w);
     return {
       apply: () => winApply(w),
@@ -1448,6 +1485,8 @@
       off() {
         if (wins.get(w.id) === w) wins.delete(w.id);
         el.removeAttribute('data-kz');
+        if (w.kzWatch) w.kzWatch.disconnect();
+        if (w.kzH) el.style.removeProperty('height');
         if (ui.watchWins) ui.watchWins.unobserve(el);
         for (const g of w.parts) g.remove();
       },
@@ -1590,7 +1629,7 @@
     minis.set(m.id, m);
     if (el) {
       const bar = o.bar || el;
-      el.setAttribute('data-kz', ''); // Kit zoom sizes it, and a title bar gets its − 100% + (see "Kit zoom" below)
+      el.setAttribute('data-kz', ''); // Kit zoom sizes what is inside it, and a title bar gets its − 100% + (see "Kit zoom" below)
       m.btn = h(
         'button',
         {
@@ -1612,6 +1651,7 @@
       if (!o.end) {
         m.zoom = kzControls();
         bar.insertBefore(m.zoom, m.btn);
+        if (bar !== el) bar.setAttribute('data-kz-bar', ''); // the title bar stays at its normal size
       }
     }
     return { min: () => miniMin(m), restore: () => miniRestore(m, true), is: () => m.min, off: () => miniOff(m) };
@@ -1626,12 +1666,15 @@
     if (minis.get(m.id) === m) minis.delete(m.id);
   }
   /* ---- Kit zoom (since 1.41.0) ----
-     The Kit zoom tool (src/tools/zoom.js) makes all of Kit's windows and panels bigger or smaller together, in the
-     browser's steps, and never the website. Every window and panel is marked `data-kz` (uiWindow, uiMini), and so
-     are the messages and the minimized widgets; the stylesheet gives those the CSS zoom in `--kzv` (`--kz` is the
+     The Kit zoom tool (src/tools/zoom.js) makes the text and details inside all of Kit's windows and panels bigger
+     or smaller together, in the browser's steps, and never the website. Since 1.44.0 the windows themselves keep
+     their width, height and place: more fits in at a smaller size, and a bigger size scrolls inside the window.
+     Every window and panel is marked `data-kz` (uiWindow, uiMini), and so are the messages and the minimized
+     widgets; the stylesheet gives each one's children (not its resize edges, and not its title bar, marked
+     `data-kz-bar`, which stays at its normal size so its buttons always fit) the CSS zoom in `--kzv` (`--kz` is the
      same number inside them, so lengths measured by the browser window can be divided by it: see setSheets). A
-     small card placed next to something on the page (the highlighter's bubble) is marked `data-kz` by its tool,
-     which places it with kitZoomPlace (its own lengths count z screen pixels each). Each title bar with a "–" gets small
+     small card placed next to something on the page (the highlighter's bubble) is marked `data-kz` by its tool, and
+     placed with kitZoomPlace and measured with kitZoomSize, in screen pixels. Each title bar with a "–" gets small
      − 100% + buttons, shown only while the tool runs. The tool keeps the size; the core only draws it. */
   const kzStep = (pct, dir) => (dir > 0 ? KZ_STEPS.find((x) => x > pct) || KZ_STEPS[KZ_STEPS.length - 1] : KZ_STEPS.slice().reverse().find((x) => x < pct) || KZ_STEPS[0]);
   // Asks the tool for a new size (it saves it and calls kitZoomSet). Without the tool running, nothing happens.
@@ -1660,7 +1703,7 @@
     down.disabled = kz.pct === KZ_STEPS[0];
     up.disabled = kz.pct === KZ_STEPS[KZ_STEPS.length - 1];
   }
-  // Places a zoomed card (`data-kz`) at a point on the screen, and gives its size on screen: { w, h }.
+  // Places a card (`data-kz`, its inside zoomed) at a point on the screen, and gives its size on screen: { w, h }.
   // kitZoomSize(el) only measures. Both work in screen pixels, whatever Kit's size.
   function kitZoomSize(el) {
     const z = winZ(el);

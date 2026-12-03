@@ -496,9 +496,11 @@
       "var add=function(m,k,f){if(typeof f==='function')(m[k]=m[k]||[]).push(f)};" +
       // kit.panel: hiding a panel and showing it again, keeping the display it had. Kit shows the widget.
       "var pmin=function(p){if(p.min||!OUT)return;var v=p.el.style.getPropertyValue('display');p.d=v?[v,p.el.style.getPropertyPriority('display')]:null;p.min=true;p.el.style.setProperty('display','none','important');send('min',p.n+':'+p.name)};" +
-      // Kit zoom: Z is Kit's size in percent (0 while Kit zoom is off). Each panel is drawn at it and its − 100% +
-      // buttons show it; a real click on one asks Kit for a step.
-      "var zpaint=function(p){p.el.style.setProperty('zoom',Z&&Z!==100?String(Z/100):'');if(p.z){p.z.style.display=Z?'inline-flex':'none';p.z.children[1].textContent=Z+'%'}};" +
+      // Kit zoom: Z is Kit's size in percent (0 while Kit zoom is off). What is inside each panel is drawn at it (since
+      // 1.44.0 the panel keeps its own size and place, and its title bar stays at its normal size), and its − 100% +
+      // buttons show it; a real click on one asks Kit for a step. Parts the tool adds later are sized as they come.
+      "var zpaint=function(p){var z=Z&&Z!==100?String(Z/100):'',k=p.el.children,i;for(i=0;i<k.length;i++)k[i].style.setProperty('zoom',k[i]===p.bar||k[i]===p.b?'':z);" +
+      "if(p.bar&&p.bar.parentElement!==p.el&&p.el.contains(p.bar))p.bar.style.setProperty('zoom',z?String(100/Z):'');if(p.z){p.z.style.display=Z?'inline-flex':'none';p.z.children[1].textContent=Z+'%'}};" +
       "var zb=function(t,v,tip){var b=document.createElement('button');b.type='button';b.textContent=t;b.title=tip;b.setAttribute('aria-label',tip);" +
       "b.style.cssText='all:unset;box-sizing:border-box;display:inline-grid;place-items:center;flex:none;min-width:22px;height:22px;padding:0 3px;border-radius:6px;font:600 12px/1 system-ui,sans-serif;color:inherit;cursor:pointer;font-variant-numeric:tabular-nums';" +
       "b.addEventListener('click',function(e){if(!e.isTrusted)return;e.preventDefault();e.stopPropagation();send('zoom',v)});return b};" +
@@ -516,13 +518,14 @@
       // kit.panel(element, name, titleBar): a "–" button in the title bar (or the panel's top-right corner) that
       // minimizes the panel to a widget in the top-left corner, as Kit's own panels do.
       "panel:function(el,name,bar){if(!el||el.nodeType!==1)throw new Error('kit.panel needs the panel element');if(pn.length>=10)throw new Error('kit.panel: at most 10 panels per tool');" +
-      "var p={el:el,n:pn.length,min:false,d:null,name:String(name===undefined||name===null?'':name).replace(/\\s+/g,' ').slice(0,40)};pn.push(p);" +
+      "var p={el:el,n:pn.length,min:false,d:null,bar:bar&&bar.nodeType===1&&bar!==el?bar:null,name:String(name===undefined||name===null?'':name).replace(/\\s+/g,' ').slice(0,40)};pn.push(p);" +
       "var b=document.createElement('button');b.type='button';b.textContent='\\u2013';b.title='Minimize';b.setAttribute('aria-label','Minimize');" +
       "b.style.cssText='all:unset;box-sizing:border-box;display:inline-grid;place-items:center;flex:none;width:24px;height:24px;margin:0 2px;border-radius:6px;font:700 16px/1 system-ui,sans-serif;color:inherit;background:rgba(127,127,127,.18);cursor:pointer';" +
       "b.addEventListener('click',function(e){if(!e.isTrusted)return;e.preventDefault();e.stopPropagation();pmin(p)});" +
       "if(bar&&bar.nodeType===1){var l=bar.lastElementChild;if(l&&l.tagName==='BUTTON')bar.insertBefore(b,l);else bar.appendChild(b);" +
       "p.z=document.createElement('span');p.z.style.cssText='display:none;align-items:center;flex:none;margin:0 2px';p.z.append(zb('\u2212','-1','Make Kit smaller'),zb('','0','Back to the normal size (100%)'),zb('+','1','Make Kit bigger'));bar.insertBefore(p.z,b)}" +
-      "else{b.style.position='absolute';b.style.top='6px';b.style.right='6px';b.style.zIndex='1';el.appendChild(b)}zpaint(p);" +
+      "else{b.style.position='absolute';b.style.top='6px';b.style.right='6px';b.style.zIndex='1';el.appendChild(b);p.b=b}zpaint(p);" +
+      "if(typeof w.MutationObserver==='function')new w.MutationObserver(function(){zpaint(p)}).observe(el,{childList:true});" +
       "return Object.freeze({minimize:function(){pmin(p)},restore:function(){pshow(p,true)},get minimized(){return p.min}})}," +
       // kit.ask(prompt, { model, system }): a promise of Claude's answer as text. Kit holds the key and asks.
       "ask:function(p,o){o=o||{};if(!OUT)return Promise.reject(new Error('kit.ask works only in a saved tool that is running'));var n=++asks,q={n:n,prompt:String(p===undefined||p===null?'':p)};" +
@@ -971,7 +974,7 @@
             '- Apart from kit.ask, it must not make network requests, read cookies, storage, passwords or form values, submit forms, or click buy, submit or delete buttons, unless the person explicitly asks for exactly that. It must never send data anywhere.',
             '- Comment the code in plain language.',
             '- It gets an object kit: kit.options, kit.onOptions(fn), kit.onAction(id, fn), kit.onKey(id, fn), kit.status(text), kit.log(line) (shown in its menu section), kit.data.get(fallback), kit.data.set(value) (this site, 200 KB). The site can see these: nothing secret.',
-            '- Register every floating panel with kit.panel(panel, "Name", titleBar): it adds a minimize button (–) and Kit zoom\'s − 100% + buttons, and draws the panel at Kit\'s size with CSS zoom. To move a panel by dragging, divide the pointer\'s movement by its zoom (panel.getBoundingClientRect().width / panel.offsetWidth).',
+            '- Register every floating panel with kit.panel(panel, "Name", titleBar): it adds a minimize button (–) and Kit zoom\'s − 100% + buttons, and draws what is inside the panel at Kit\'s size (CSS zoom on the panel\'s children, not on the panel or its title bar), so the panel keeps its own width, height and place: put its content in elements (a title bar and a body element that scrolls with overflow:auto), not as bare text in the panel.',
             '- kit.ask(prompt, { model: "haiku"|"sonnet"|"opus", system }) resolves to Claude\'s answer (text), asked with the person\'s key, which the tool never sees. Only after they switch on "May ask Claude" in its Settings; else it rejects with an Error saying why. Only when needed; the site sees it.',
             '',
           ]
