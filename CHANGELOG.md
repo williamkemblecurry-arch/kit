@@ -3,6 +3,11 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.35.0 (2026-12-03)
+Grab all files in Outlook: if an email shows only some attachments, Kit presses "Show all" first so every one is listed.
+Picture, audio and video attachments are listed only when "Include pictures, audio and video" is on (Kit says how many
+it left out), and an attachment that cannot be saved has an "Open it in Outlook" button.
+
 ## 1.34.0 (2026-12-03)
 Grab all files now works in Outlook on the web: it lists the attachments of the open email (name, type and size) with
 tick boxes, and saves the ticked ones through each attachment's own Download in Outlook. If one cannot be saved that

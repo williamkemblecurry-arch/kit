@@ -31,16 +31,23 @@ const OUTLOOK = `<!doctype html><html><head><meta charset="utf-8"><title>Mail</t
 <div role="navigation"><div role="option" aria-label="Older email"><div title="Other mail.pdf">Other mail.pdf</div><button aria-label="More actions" data-n="Other mail.pdf">v</button></div></div>
 <div id="ReadingPaneContainerId">
 <div class="head"><span>Plans for report.pdf</span><button aria-label="Reply">Reply</button><button aria-label="More actions">...</button></div>
-<div role="listbox" aria-label="file attachments">${TILE('Q3 report.pdf', '245 KB')}${TILE('Budget 2027.xlsx', '1.2 MB')}${TILE('Shared deck.pptx', 'Shared from OneDrive', 1)}</div>
-<button>Download all</button>
+<div role="listbox" aria-label="file attachments">${TILE('Q3 report.pdf', '245 KB')}${TILE('Budget 2027.xlsx', '1.2 MB')}${TILE('Shared deck.pptx', 'Shared from OneDrive', 1)}${TILE('Photo 1.jpeg', '2 MB')}</div>
+<button>Show all 5 attachments</button><button>Download all</button>
 <div class="body"><p>See <a href="/docs/notes.docx">the notes</a>.</p></div>
 </div>
 <script>
-window.__dl = []; window.__zip = 0;
+window.__dl = []; window.__zip = 0; window.__opened = [];
+const TILE = ${TILE.toString()};
 document.addEventListener('click', (e) => {
+  const named = e.target.closest('[role=option] [title]');
+  if (named) return window.__opened.push(named.title);
   const b = e.target.closest('button');
   if (!b) return;
   if (b.textContent === 'Download all') return window.__zip++;
+  if (/^Show all/.test(b.textContent)) {
+    b.remove();
+    return setTimeout(() => document.querySelector('[role=listbox]').insertAdjacentHTML('beforeend', TILE('Photo 2.jpeg', '3 MB') + TILE('Contract.docx', '80 KB')), 300);
+  }
   if (b.getAttribute('aria-label') !== 'More actions' || !b.dataset.n) return;
   const menu = document.createElement('div');
   menu.setAttribute('role', 'menu');
@@ -213,14 +220,27 @@ const asked = []; // every request the browser made: { host, path, accept }
   await page.goto('https://outlook.office.com/mail/inbox/id/AAMk1');
   await t.wait(200);
   await page.keyboard.press('Alt+Shift+KeyG');
-  await t.wait(200);
+  await until(async () => /Kit pressed/.test(await txt('.grab-mail')), 4000);
   r = await rows();
-  t.check('Outlook: the open email\'s attachments are listed first with name, type and size, then the email\'s document link',
+  const mailNote = await txt('.grab-mail');
+  t.check('Outlook: "Show all 5 attachments" is pressed first; the attachments are listed with name, type and size, pictures left out and counted',
     JSON.stringify(r.map((x) => [x.name, x.tag, x.hint, x.on])) === JSON.stringify([
       ['Q3 report.pdf', 'pdf', '245 KB · attachment of the open email', true], ['Budget 2027.xlsx', 'xlsx', '1.2 MB · attachment of the open email', true],
-      ['Shared deck.pptx', 'pptx', 'attachment of the open email', true], ['notes.docx', 'docx', 'the notes', true],
-    ]) && (await t.ui('.grab-outlook').isVisible()),
-    { r });
+      ['Shared deck.pptx', 'pptx', 'attachment of the open email', true], ['Contract.docx', 'docx', '80 KB · attachment of the open email', true], ['notes.docx', 'docx', 'the notes', true],
+    ]) && (await t.ui('.grab-outlook').isVisible()) &&
+      mailNote === 'Kit pressed Outlook\'s "Show all 5 attachments" to list every attachment. 2 picture, audio or video attachments are left out. Tick "Include pictures, audio and video" below to list them.',
+    { r, mailNote });
+
+  // 7b. with pictures included, the JPEG attachments are listed too, then left out again
+  await t.ui('.grab-media').click();
+  await t.wait(200);
+  const pics = (await rows()).filter((x) => x.tag === 'jpeg').map((x) => x.name);
+  const picNote = await txt('.grab-mail');
+  await t.ui('.grab-media').click();
+  await t.wait(200);
+  t.check('Outlook: with "Include pictures, audio and video" on, the picture attachments are listed',
+    JSON.stringify(pics) === JSON.stringify(['Photo 1.jpeg', 'Photo 2.jpeg']) && !/left out/.test(picNote) && (await rows()).length === 5,
+    { pics, picNote, after: await rows() });
 
   // 8. saving uses each attachment's own Outlook menu; one without Download is named, with Outlook's Download all offered
   await tick('notes.docx');
@@ -231,12 +251,15 @@ const asked = []; // every request the browser made: { host, path, accept }
   const olState = await page.evaluate(() => ({ dl: window.__dl, menus: document.querySelectorAll('[role=menu]').length }));
   const zipShown = await t.ui('.grab-zip').isVisible();
   await t.ui('.grab-zip').click();
+  await t.ui('.grab-view').click();
   await t.wait(150);
-  t.check('Outlook: ticked attachments are saved through More actions, Download; a failure is said plainly and Download all is offered',
-    JSON.stringify(olState.dl) === JSON.stringify(['Q3 report.pdf', 'Budget 2027.xlsx']) && olState.menus === 0 && downloads().length === dlBefore &&
-      (await txt('.grab-progress')) === 'Saved 2 of 3 files, 1 failed.' && ofails.startsWith('Shared deck.pptx: its Outlook menu has no Download') &&
+  const opened = await page.evaluate(() => window.__opened);
+  t.check('Outlook: ticked attachments are saved through More actions, Download; a failure is said plainly, can be opened in Outlook, and Download all is offered',
+    JSON.stringify(olState.dl) === JSON.stringify(['Q3 report.pdf', 'Budget 2027.xlsx', 'Contract.docx']) && olState.menus === 0 && downloads().length === dlBefore &&
+      (await txt('.grab-progress')) === 'Saved 3 of 4 files, 1 failed.' && ofails.startsWith('Shared deck.pptx: its Outlook menu has no Download') &&
+      ofails.includes('Open it in Outlook') && JSON.stringify(opened) === JSON.stringify(['Shared deck.pptx']) &&
       zipShown && !ofails.includes('null') && (await t.ui('.grab-open').count()) === 0 && (await page.evaluate(() => window.__zip)) === 1,
-    { olState, progress: await txt('.grab-progress'), ofails, zipShown });
+    { olState, progress: await txt('.grab-progress'), ofails, zipShown, opened });
 
   // 9. another email opened: Look again lists its attachments
   await page.evaluate(() => {

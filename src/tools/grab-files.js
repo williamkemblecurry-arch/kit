@@ -26,7 +26,8 @@
       '.grab-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:10px 12px;display:flex;flex-direction:column;gap:9px}',
       '.grab-canvas{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:10px;border:1px solid var(--line)}',
       '.grab-canvas .b{align-self:flex-start}',
-      '.grab-status{font-size:12px;color:var(--mute);line-height:1.45;overflow-wrap:anywhere}',
+      '.grab-status,.grab-mail{font-size:12px;color:var(--mute);line-height:1.45;overflow-wrap:anywhere}',
+      '.grab-mail:empty{display:none}',
       '.grab-bar{display:flex;align-items:center;gap:8px;font-size:12.5px}',
       '.grab-bar label{display:flex;align-items:center;gap:6px;cursor:pointer}',
       '.grab-count{margin-left:auto;color:var(--mute);font-variant-numeric:tabular-nums}',
@@ -47,6 +48,7 @@
       '.grab-progress:empty,.grab-fails:empty{display:none}',
       '.grab-fails{display:flex;flex-direction:column;gap:2px;font-size:12px;padding:6px 9px;border-radius:8px;background:rgba(0,0,0,.22);max-height:110px;overflow:auto;overflow-wrap:anywhere}',
       '.grab-fails .b{align-self:flex-start;margin-top:4px}',
+      '.grab-fail .b{margin:0 0 0 6px;padding:1px 8px;font-size:11.5px}',
     ].join('\n');
 
     // Tampermonkey's own words for a save it refused, put plainly.
@@ -125,6 +127,10 @@
     const GRAB_MORE = /^more (actions|options)\b/i; // the button beside an attachment that opens its menu
     const GRAB_DOWN = /^download\b(?!\s+all)/i; // that menu's Download, not "Download all"
     const GRAB_ALL = /^download all\b/i;
+    // "Show all 4 attachments": Outlook shows only the first few tiles until this is pressed.
+    const GRAB_SHOW = /^(show|see|view) all\b.*\battachments?\b/i;
+    // Attachments that count as pictures, audio or video (listed only with that option), besides GRAB_MEDIA.
+    const GRAB_MAIL_MEDIA = GRAB_MEDIA.concat(['heic', 'heif', 'tif', 'tiff', 'bmp', 'avif', 'avi', 'webm', 'm4v', 'wmv', 'ogg', 'aac', 'flac', 'wma']);
     // What a button or menu entry says: its label for screen readers, its tip, or its text.
     const grabLabel = (el) => grabTidy(el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent, 200);
     // A file name at the start of a piece of text: "Q3 report.pdf" in "Q3 report.pdf, 245 KB". The type must hold a
@@ -216,6 +222,8 @@
       let items = []; // { key, url, name, ext, hint, from: 'page' | 'course' | 'outlook', checked, tile }
       let canvas = { on: false, course: '' };
       const outlook = GRAB_OUTLOOK.test(location.hostname);
+      // On Outlook: how many attachments were left out as pictures, audio or video; what to say in the Outlook box.
+      const mail = { hidden: 0, note: '', expanding: false };
       let saving = null; // { stop } while files are being saved
       let loading = null; // an AbortController while Canvas is being asked
       let alive = true;
@@ -230,7 +238,12 @@
         const seen = new Set();
         // On Outlook: the attachments of the open email come first. Kit keeps the tile itself, to find its menu later.
         if (outlook) {
+          mail.hidden = 0;
           for (const tile of grabOutlookTiles()) {
+            if (!media && GRAB_MAIL_MEDIA.includes(grabExt(tile.name))) {
+              mail.hidden++; // a picture, song or video: counted, and listed only with the option
+              continue;
+            }
             let key = 'outlook:' + tile.name;
             for (let n = 2; seen.has(key); n++) key = 'outlook:' + tile.name + ':' + n;
             seen.add(key);
@@ -280,6 +293,33 @@
         const keys = new Set(found.map((x) => x.key));
         for (const x of found) x.checked = before.has(x.key) ? before.get(x.key).checked : true;
         items = found.concat(items.filter((x) => x.from === 'course' && !keys.has(x.key)));
+      }
+
+      // Outlook: read the open email again. If Outlook shows only some attachments with a "Show all 4 attachments"
+      // button, Kit presses it first (only on your click or key press, which opened the list) and waits, at most
+      // 3 seconds, for the other tiles to appear.
+      async function lookAgain() {
+        if (!outlook || mail.expanding) return;
+        const show = grabButtons(grabReadingPane()).find((b) => grabSeen(b) && GRAB_SHOW.test(grabLabel(b)));
+        mail.note = '';
+        if (show) {
+          const said = grabLabel(show);
+          const want = Number((said.match(/\d+/) || [])[0]) || 0;
+          const had = grabOutlookTiles().length;
+          mail.expanding = true;
+          draw();
+          grabPress(show);
+          await waitFor(() => {
+            const n = grabOutlookTiles().length;
+            return want ? n >= want : n > had && !show.isConnected;
+          }, 3000);
+          mail.expanding = false;
+          if (!alive) return;
+          const got = grabOutlookTiles().length;
+          mail.note = want && got < want ? 'Outlook says this email has ' + want + ' attachments, but Kit found only ' + got + '. Outlook\'s Download all saves every one.' : 'Kit pressed Outlook\'s "' + said + '" to list every attachment.';
+        }
+        refresh();
+        draw();
       }
 
       /* ---- Canvas's own data feed ---- */
@@ -458,6 +498,19 @@
         return { ok: false, why: 'its Outlook menu has no Download (it may be a shared cloud file, or a type Outlook blocks)' };
       }
 
+      // Open an attachment in Outlook (its preview), by pressing its tile as you would. Only on a real click.
+      function openAttachment(item) {
+        let tile = item.tile && item.tile.isConnected ? item.tile : null;
+        if (!tile) {
+          const again = grabOutlookTiles().find((x) => x.name === item.name);
+          tile = again ? (item.tile = again.el) : null;
+        }
+        if (!tile) return ctx.toast('Kit cannot find ' + item.name + ' in Outlook any more. Open the email again.');
+        // The tile's name, else the tile itself: pressing the "More actions" button would only open its menu.
+        const target = Array.from(tile.querySelectorAll('[title]')).find((t) => grabNameIn(t.getAttribute('title')) === item.name && !t.closest('button')) || tile;
+        grabPress(target);
+      }
+
       async function save() {
         const list = items.filter((x) => x.checked);
         if (saving || !list.length) return;
@@ -495,7 +548,18 @@
           // Outlook's own "Download all" saves every attachment of the email in one zip file.
           const all = failed.length > links.length ? grabButtons(grabReadingPane()).find((b) => GRAB_ALL.test(grabLabel(b))) : null;
           const parts = [
-            ...failed.map((f) => h('div', { class: 'grab-fail' }, h('b', { text: f.item.name }), ': ' + f.why)),
+            ...failed.map((f) =>
+              h(
+                'div',
+                { class: 'grab-fail' },
+                h('b', { text: f.item.name }),
+                ': ' + f.why,
+                // An attachment Kit could not save can still be opened in Outlook, where it can be looked at or saved.
+                f.item.from === 'outlook'
+                  ? h('button', { class: 'b grab-view', type: 'button', text: 'Open it in Outlook', onclick: () => openAttachment(f.item) })
+                  : null
+              )
+            ),
             links.length
               ? h('button', {
                   class: 'b grab-open',
@@ -544,7 +608,8 @@
           'div',
           { class: 'grab-canvas grab-outlook', hidden: true },
           h('div', { class: 'note', text: 'This is Outlook. The attachments of the open email are listed first; Kit saves each one with Download in its Outlook menu.' }),
-          h('button', { class: 'b grab-again', type: 'button', text: 'Look again (after opening another email)', onclick: () => (refresh(), draw()) })
+          h('button', { class: 'b grab-again', type: 'button', text: 'Look again (after opening another email)', onclick: lookAgain }),
+          (ui.mail = h('div', { class: 'grab-mail' }))
         );
         ui.all = h('input', { type: 'checkbox', class: 'grab-all', onchange: () => tickAll(ui.all.checked) });
         ui.ticked = h('span', { class: 'grab-count' });
@@ -610,13 +675,19 @@
         if (!ui.panel) return;
         ui.canvas.hidden = !canvas.course;
         ui.outlook.hidden = !outlook;
+        if (outlook) {
+          const kinds = mail.hidden === 1 ? '1 picture, audio or video attachment is' : mail.hidden + ' picture, audio or video attachments are';
+          ui.mail.textContent = mail.expanding
+            ? 'Showing all the attachments…'
+            : [mail.note, mail.hidden ? kinds + ' left out. Tick "Include pictures, audio and video" below to list them.' : ''].filter(Boolean).join(' ');
+        }
         ui.load.disabled = !!loading;
         ui.load.textContent = loading ? 'Loading the course files…' : 'Load every file in this course';
         ui.media.checked = !!ctx.opt('media');
         ui.list.replaceChildren(
           ...(items.length
             ? items.map(row)
-            : [h('div', { class: 'grab-empty', text: (outlook ? 'No attachments in the open email, and no document links. Open an email with attachments, then press Look again.' : 'No document links on this page.') + (ctx.opt('media') ? '' : ' Pictures, audio and video are left out unless you include them below.') })])
+            : [h('div', { class: 'grab-empty', text: outlook ? (mail.hidden ? 'Nothing else to list: the open email\'s attachments are pictures, audio or video, left out unless you include them below.' : 'No attachments in the open email, and no document links. Open an email with attachments, then press Look again.' + (ctx.opt('media') ? '' : ' Pictures, audio and video are left out unless you include them below.')) : 'No document links on this page.' + (ctx.opt('media') ? '' : ' Pictures, audio and video are left out unless you include them below.') })])
         );
         ui.save.hidden = !!saving;
         ui.stop.hidden = !saving;
@@ -640,6 +711,7 @@
         draw();
         if (!escOff) escOff = ctx.onEsc(close);
         ctx.refreshMenu();
+        if (outlook) lookAgain();
       }
       function close() {
         if (!shown()) return;
@@ -668,7 +740,7 @@
       id: 'grab-files',
       name: 'Grab all files',
       blurb: 'Lists every document linked on the page and saves the ones you tick. On Canvas it can find every file in a course, and on Outlook the attachments of the open email.',
-      help: 'Press its shortcut, or use "Find files on this page" here, to open a list of every document the page links to (PDFs, Word, slides, spreadsheets and similar), each with a tick box, its name and its type. Untick what you do not want and press Save; the files are saved one after the other, with a progress line and a Stop button, and any that could not be saved are listed with the reason and a button to open them in tabs instead. Pictures, audio and video are left out unless you include them with the option or the tick box at the bottom of the list. On a Canvas course page the list also has Canvas\'s file links, saved from their download address, and a button "Load every file in this course", which asks Canvas for the files in the course modules using the login you already have; Kit only asks the Canvas site you are on, and nothing is sent anywhere else. On Outlook on the web the list starts with the attachments of the email that is open (name, type and size); Kit saves each ticked one by choosing Download in that attachment\'s own Outlook menu, and says plainly when one cannot be saved that way, offering Outlook\'s Download all (one zip file) instead. After opening another email, press Look again.',
+      help: 'Press its shortcut, or use "Find files on this page" here, to open a list of every document the page links to (PDFs, Word, slides, spreadsheets and similar), each with a tick box, its name and its type. Untick what you do not want and press Save; the files are saved one after the other, with a progress line and a Stop button, and any that could not be saved are listed with the reason and a button to open them in tabs instead. Pictures, audio and video are left out unless you include them with the option or the tick box at the bottom of the list. On a Canvas course page the list also has Canvas\'s file links, saved from their download address, and a button "Load every file in this course", which asks Canvas for the files in the course modules using the login you already have; Kit only asks the Canvas site you are on, and nothing is sent anywhere else. On Outlook on the web the list starts with the attachments of the email that is open (name, type and size); Kit saves each ticked one by choosing Download in that attachment\'s own Outlook menu, and says plainly when one cannot be saved that way, with a button to open it in Outlook instead and Outlook\'s Download all (one zip file). If Outlook shows only some attachments, Kit presses its "Show all" first. Pictures, audio and video attachments are listed only with the option above. After opening another email, press Look again.',
       keys: [{ id: 'open', label: 'Open or close the file list', combo: { code: 'KeyG', alt: true, shift: true } }],
       options: [{ id: 'media', label: 'Include pictures, audio and video', type: 'toggle', default: false }],
       actions: [
