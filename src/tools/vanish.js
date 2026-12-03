@@ -51,7 +51,7 @@
       'Clear pop-ups removes whatever covers the page and unlocks scrolling. ' +
       'Hide by word: type a word in the menu and every post, row or card that mentions it is hidden on the whole site; a word can be set to remove just the word instead. ' +
       'The menu lists what is hidden here, each with a switch, and has Export and Import for moving everything to another browser or over from the old Vanish script. ' +
-      'Filters from other sites copies another site\'s hides and words here: ticked ones, all, or one dragged onto this site\'s list.';
+      'Filters from other sites lists other sites\' filters, with search, a kind filter and sorting. Copy some here (ticked, all, or one dragged onto this site\'s list), or press Apply all to this site to link the whole set: it stays in step with that site, has one switch here, a tick per filter to leave one out, and Unlink.';
 
     let live = null; // the tool while it is switched on: what the menu and the shortcuts talk to
 
@@ -65,7 +65,7 @@
       const fromUi = (e) => ctx.fromUi(e);
       let dead = false; // true once the tool has been switched off; anything still pending then does nothing
 
-      const ui = { boxLayer: null, boxes: [], peek: false, previewId: null, previewEls: null, wordPreview: null, quiet: null, mx: -99, my: -99, othersOpen: false, openSites: new Set(), ticked: new Set(), tickBtns: new Map(), dragEnd: null, top: false, panel: null, editing: null, drawing: false };
+      const ui = { boxLayer: null, boxes: [], peek: false, previewId: null, previewEls: null, wordPreview: null, quiet: null, mx: -99, my: -99, othersOpen: false, openSites: new Set(), openLinks: new Set(), unlinking: null, sort: 'kind', kindF: 'all', ticked: new Set(), tickBtns: new Map(), dragEnd: null, top: false, panel: null, editing: null, drawing: false };
       const picker = { on: false, mode: 'hide', base: null, depth: 0, breadth: 0, cur: null, x: -1, y: -1, dirty: false, release: null };
       const edit = { el: null, sel: '', typing: null, wasEditable: null, orig: new Map() }; // edit mode: what is selected, what is being typed in
       const focused = { el: null, watch: 0 }; // focus mode: the one thing being kept
@@ -76,13 +76,28 @@
       /* ══════════════════════════════════════════════════════════════════════
          1. Saved rules and words
          Shape:  { v: 1, sites: { "example.com": { rules: [ {id, sel, mode, on, path?, style?, alt?, fp?} ],
-                                                   words: [ {id, text, on, act?} ] },
-                                  "*": {...} } }          ("*" holds what applies on every website)
+                                                   words: [ {id, text, on, act?} ],
+                                                   links: [ {from, on, skip: ['r:<id>', 'w:<id>'], at} ],
+                                                   icon?, iconAt? },
+                                  "*": {...} },          ("*" holds what applies on every website)
+                   view: { others, open, links, sort, kind } }
+         "links" are whole sets of another site's filters applied here (see "filters from other sites"), "icon"
+         is the site's own small picture for that list, and "view" remembers how that list was left.
          This is the shape the separate Vanish script used, so its export files fit straight in. The one
          thing left out is "paused": switching the tool off for a site is Kit's own switch now.
          ══════════════════════════════════════════════════════════════════════ */
       let db = readDb();
       const past = []; // snapshots for undo
+      {
+        // How the "Filters from other sites" list was left last time: open or closed, which sites, sorting.
+        const v = db.view && typeof db.view === 'object' ? db.view : {};
+        const hosts = (a) => (Array.isArray(a) ? a.filter((k) => typeof k === 'string').slice(0, 200) : []);
+        ui.othersOpen = v.others === true;
+        ui.openSites = new Set(hosts(v.open));
+        ui.openLinks = new Set(hosts(v.links));
+        if (['kind', 'name', 'date'].includes(v.sort)) ui.sort = v.sort;
+        if (['all', 'r', 'w'].includes(v.kind)) ui.kindF = v.kind;
+      }
 
       function readDb() {
         try {
@@ -100,6 +115,10 @@
       }
       const wordsIn = (b) => (b && Array.isArray(b.words) ? b.words : []);
       const okId = (id) => typeof id === 'string' && /^[a-z0-9]{1,24}$/i.test(id);
+      const goodHost = (k) => typeof k === 'string' && /^[a-z0-9.-]{1,253}$/i.test(k);
+      const linksIn = (b) => (b && Array.isArray(b.links) ? b.links.filter((l) => l && goodHost(l.from)) : []);
+      const linksHere = () => linksIn(bucket(HOST)).filter((l) => l.from !== HOST);
+      const skipsOf = (l) => new Set(Array.isArray(l.skip) ? l.skip.filter((s) => typeof s === 'string') : []);
 
       // Every edit goes through here: reload (another tab may have changed things), snapshot for undo, edit, save, repaint.
       function change(edit) {
@@ -110,7 +129,7 @@
         for (const host of Object.keys(db.sites)) {
           const b = db.sites[host];
           if (!b || !Array.isArray(b.rules)) delete db.sites[host];
-          else if (!b.rules.length && !wordsIn(b).length) delete db.sites[host];
+          else if (!b.rules.length && !wordsIn(b).length && !linksIn(b).length) delete db.sites[host];
         }
         ctx.data.set(db);
         refresh();
@@ -139,7 +158,25 @@
       function liveRules() {
         return rulesHere()
           .map((x) => x.rule)
-          .filter((r) => r.on !== false && (!r.path || r.path === location.pathname));
+          .filter((r) => r.on !== false && (!r.path || r.path === location.pathname))
+          .concat(linkedRules());
+      }
+
+      // The hides of every linked set that is switched on here, read afresh from the other site each time: the ones
+      // on there and not left out here. Where on the other site one was made (a single page) does not apply here.
+      function linkedRules() {
+        const out = [];
+        for (const l of linksHere()) {
+          if (l.on === false) continue;
+          const skip = skipsOf(l);
+          for (const [kind, r] of filtersOf(l.from)) {
+            if (kind !== 'r' || r.on === false || skip.has('r:' + r.id) || !validSel(r.sel) || coversPage(r.sel)) continue;
+            const restyled = r.mode === 'style';
+            if (restyled && !cleanStyle(r.style)) continue;
+            out.push({ id: r.id, sel: r.sel, mode: restyled ? 'style' : ['hide', 'blank', 'blur'].includes(r.mode) ? r.mode : 'hide', style: restyled ? r.style : undefined, on: true, from: l.from });
+          }
+        }
+        return out;
       }
 
       function locate(id) {
@@ -211,9 +248,21 @@
       }
 
       function liveWords() {
-        return wordsHere()
+        const out = wordsHere()
           .map((x) => x.word)
           .filter((w) => w && w.on !== false && okId(w.id) && cleanWord(w.text) === w.text);
+        // ...and the words of every linked set switched on here (a word already at work here is not added twice)
+        const seen = new Set(out.map((w) => w.text.toLowerCase()));
+        for (const l of linksHere()) {
+          if (l.on === false) continue;
+          const skip = skipsOf(l);
+          for (const [kind, w] of filtersOf(l.from)) {
+            if (kind !== 'w' || w.on === false || skip.has('w:' + w.id) || cleanWord(w.text) !== w.text || seen.has(w.text.toLowerCase())) continue;
+            seen.add(w.text.toLowerCase());
+            out.push({ id: w.id, text: w.text, act: w.act === 'text' ? 'text' : undefined, on: true, from: l.from });
+          }
+        }
+        return out;
       }
 
       function locateWord(id) {
@@ -2128,6 +2177,9 @@
           const b = db.sites[host];
           if (!b || !Array.isArray(b.rules)) continue;
           sites[host] = { paused: host !== ALL && ctx.siteOff(host), rules: b.rules, words: wordsIn(b) };
+          const links = linksIn(b).map((l) => ({ from: l.from, on: l.on !== false, skip: Array.from(skipsOf(l)) }));
+          if (links.length) sites[host].links = links; // whole sets linked from other sites, with what is left out
+
         }
         ctx.saveFile('vanish-rules-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify({ app: 'vanish', v: 1, sites }, null, 2), 'application/json');
         toast('Saved every rule and word to a file');
@@ -2149,6 +2201,7 @@
           const bits = [];
           if (added.rules) bits.push(plural(added.rules, 'rule'));
           if (added.words) bits.push(plural(added.words, 'word'));
+          if (added.links) bits.push(plural(added.links, 'linked set'));
           // A site that was paused in the old script gets Kit's own switch for this tool turned off.
           const off = added.paused.filter((host) => !ctx.siteOff(host));
           const offText = off.length ? TOOL_NAME + ' is now off on ' + plural(off.length, 'site') + ' that ' + (off.length === 1 ? 'was' : 'were') + ' paused.' : '';
@@ -2176,10 +2229,16 @@
 
       // Adds what is new and leaves what you have alone. Nothing in the file is trusted: every selector,
       // style value, word and fingerprint is checked again before it is kept, and anything else is dropped.
+      // Every rule and word gets a new id here; the ids in the file are noted, so that the filters a linked set
+      // leaves out (named by id) are still the same ones after the move.
       function mergeImport(data) {
         if (!data || !data.sites || typeof data.sites !== 'object') throw new Error('not a Vanish export');
-        const added = { rules: 0, words: 0, paused: [] };
+        const added = { rules: 0, words: 0, links: 0, paused: [] };
         const goodSel = (v) => typeof v === 'string' && v.length <= 500 && validSel(v);
+        const idMap = {}; // per site: 'r:<id in the file>' or 'w:<id in the file>' -> the id it has here
+        const note = (host, key, id) => {
+          (idMap[host] || (idMap[host] = {}))[key] = id;
+        };
         change(() => {
           for (const host of Object.keys(data.sites)) {
             const src = data.sites[host];
@@ -2192,7 +2251,11 @@
               if (restyled && !style) continue;
               const path = typeof r.path === 'string' && r.path.length <= 300 ? r.path : null;
               const dest = bucket(host, true);
-              if (dest.rules.some((x) => x.sel === r.sel && (x.path || null) === path && (x.mode === 'style') === restyled)) continue;
+              const same = dest.rules.find((x) => x.sel === r.sel && (x.path || null) === path && (x.mode === 'style') === restyled);
+              if (same) {
+                if (okId(r.id)) note(host, 'r:' + r.id, same.id);
+                continue;
+              }
               const rule = { id: uid(), sel: r.sel, mode: restyled ? 'style' : ['hide', 'blank', 'blur'].includes(r.mode) ? r.mode : 'hide', on: r.on !== false, at: Date.now() };
               if (path) rule.path = path;
               if (style) rule.style = style;
@@ -2206,28 +2269,59 @@
                 if (goodSel(r.healedFrom)) rule.healedFrom = r.healedFrom;
               }
               dest.rules.push(rule);
+              if (okId(r.id)) note(host, 'r:' + r.id, rule.id);
               added.rules++;
             }
             for (const w of Array.isArray(src.words) ? src.words : []) {
               const text = w && cleanWord(w.text);
               if (!text) continue;
               const dest = bucket(host, true);
-              if (dest.words.some((x) => String(x.text).toLowerCase() === text.toLowerCase())) continue;
+              const same = dest.words.find((x) => String(x.text).toLowerCase() === text.toLowerCase());
+              if (same) {
+                if (okId(w.id)) note(host, 'w:' + w.id, same.id);
+                continue;
+              }
               const word = { id: uid(), text, on: w.on !== false, at: Date.now() };
               if (w.act === 'text') word.act = 'text';
               dest.words.push(word);
+              if (okId(w.id)) note(host, 'w:' + w.id, word.id);
               added.words++;
             }
           }
+          // Linked sets last, once every site's filters are in and their ids are known.
+          for (const host of Object.keys(data.sites)) {
+            const src = data.sites[host];
+            if (!goodHost(host) || !src || typeof src !== 'object' || !Array.isArray(src.links)) continue;
+            for (const l of src.links.slice(0, 50)) {
+              if (!l || !goodHost(l.from) || l.from.toLowerCase() === host.toLowerCase()) continue;
+              const dest = bucket(host, true);
+              if (linksIn(dest).some((x) => x.from === l.from)) continue;
+              const map = idMap[l.from] || {};
+              const skip = (Array.isArray(l.skip) ? l.skip : [])
+                .filter((k) => typeof k === 'string' && /^[rw]:[a-z0-9]{1,24}$/i.test(k))
+                .slice(0, 1000)
+                .map((k) => (map[k] ? k[0] + ':' + map[k] : k));
+              if (!Array.isArray(dest.links)) dest.links = [];
+              dest.links.push({ from: l.from, on: l.on !== false, skip: Array.from(new Set(skip)), at: Date.now() });
+              added.links++;
+            }
+          }
         });
-        if (!added.rules && !added.words) past.pop();
+        if (!added.rules && !added.words && !added.links) past.pop();
         return added;
       }
 
-      /* ---- filters from other sites (since 1.32.0) ----
-         The menu lists what is saved for every other site. Ticked ones, all of a site's, or one dragged onto this
-         site's list are copied here. A copy is a new rule or word of this site's own: changing or deleting it leaves
-         the original alone. What is already here is skipped. Everything is checked again before it is kept. */
+      /* ---- filters from other sites (since 1.32.0; redesigned, with linked sets, in 1.37.0) ----
+         The menu lists what is saved for every other site, one group per site, with a search box across all of them,
+         a filter by kind, sorting, and buttons to open or close every site. Which sites were open is remembered.
+         From there filters are copied here: ticked ones, all of a site's, or one dragged onto this site's list. A copy
+         is a new rule or word of this site's own: changing or deleting it leaves the original alone. What is already
+         here is skipped. Everything is checked again before it is kept.
+         Or a whole site is linked here ("Apply all to this site"). Nothing is copied then: this site keeps a note
+         { from, on, skip } and the other site's filters are read afresh every time (liveRules and liveWords above),
+         so ones added there later apply here too. "on" switches the whole set here; "skip" lists the ones left out
+         here only ('r:<id>' or 'w:<id>'), which changes nothing on the other site. A set brings that site's own
+         filters, not the sets linked there. Unlinking removes the set, or turns what it applied into copies. */
       const tickKey = (from, kind, id) => from + '\n' + kind + '\n' + id;
       const sameRule = (a, b) => a.sel === b.sel && (a.mode === 'style') === (b.mode === 'style');
       // Is a rule like this one (or this word) already at work on this site?
@@ -2243,58 +2337,164 @@
         return rules.map((r) => ['r', r]).concat(words.map((w) => ['w', w]));
       }
 
-      // A short plain description of one saved filter: what was clicked (or the summary), then what it does.
+      // The three kinds the list tells apart: things hidden (or restyled), words that hide the whole post, words taken out.
+      const KINDS = { r: 'Hidden thing', p: 'Hides posts', t: 'Removes word' };
+      const kindKey = (kind, item) => (kind === 'r' ? 'r' : item.act === 'text' ? 't' : 'p');
+      const atOf = (item) => (typeof item.at === 'number' && item.at > 0 && item.at < 4e12 ? item.at : 0);
+
+      // A selector put into plain words, from its last part: "#cookie-bar" is "The part called “cookie bar”".
+      const NOUNS = { img: 'pictures', picture: 'pictures', figure: 'pictures', video: 'videos', iframe: 'embedded frames', aside: 'side panels', nav: 'menus', header: 'headers', footer: 'footers', button: 'buttons', a: 'links', form: 'forms', dialog: 'pop-ups', section: 'sections', article: 'articles', li: 'list items', ul: 'lists', ol: 'lists', table: 'tables', tr: 'table rows', svg: 'icons', p: 'paragraphs', input: 'boxes', textarea: 'boxes', h1: 'headings', h2: 'headings', h3: 'headings', h4: 'headings', span: 'bits of text', label: 'labels' };
+      const nameWords = (name) =>
+        String(name)
+          .replace(/\\(.)/g, '$1')
+          .replace(/([a-z])([A-Z])/g, '$1 $2')
+          .replace(/[-_]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .toLowerCase()
+          .slice(0, 40);
+      const capital = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+      function lastPart(sel) {
+        let depth = 0;
+        for (let i = sel.length - 1; i >= 0; i--) {
+          const c = sel[i];
+          if (c === ']' || c === ')') depth++;
+          else if (c === '[' || c === '(') depth--;
+          else if (!depth && /[\s>+~,]/.test(c)) return sel.slice(i + 1);
+        }
+        return sel;
+      }
+      function selPlain(sel) {
+        const part = lastPart(String(sel).trim());
+        const tag = (part.match(/^[a-z][a-z0-9-]*/i) || [''])[0].toLowerCase();
+        const noun = NOUNS[tag] || 'parts';
+        const id = part.match(/#((?:\\.|[\w-])+)/);
+        if (id && nameWords(id[1])) return 'The part called “' + nameWords(id[1]) + '”';
+        const label = part.match(/\[(?:aria-label|title|alt)\s*[~|^$*]?=\s*["']?([^"'\]]+)/i);
+        if (label) return capital(noun) + ' labelled “' + label[1].trim().slice(0, 40) + '”';
+        const cls = Array.from(part.matchAll(/\.((?:\\.|[\w-])+)/g))
+          .map((m) => nameWords(m[1]))
+          .filter(Boolean)
+          .slice(0, 2);
+        if (cls.length) return capital(noun) + ' marked “' + cls.join('”, “') + '”';
+        const attr = part.match(/\[([\w-]+)(?:\s*[~|^$*]?=\s*["']?([^"'\]]*))?/);
+        if (attr && nameWords(attr[2] || attr[1])) return capital(noun) + ' marked “' + nameWords(attr[2] || attr[1]) + '”';
+        if (NOUNS[tag]) return 'All ' + noun;
+        return 'A part of the page';
+      }
+
+      // A short plain description of one saved filter: what it is (what was clicked, or its selector in words),
+      // what it does, and for a hidden thing the selector itself, small, underneath.
       function filterText(kind, item) {
-        if (kind === 'w') return { main: '“' + item.text + '”', sub: item.act === 'text' ? 'Word: removes just the word' : 'Word: hides the whole post' };
-        const said = item.fp && typeof item.fp.txt === 'string' ? item.fp.txt.trim() : '';
+        if (kind === 'w') return { main: '“' + item.text + '”', sub: item.act === 'text' ? 'Takes just this word out of the text' : 'Hides any post, row or card that mentions it' };
+        const said = item.fp && typeof item.fp.txt === 'string' ? item.fp.txt.replace(/\s+/g, ' ').trim() : '';
         const what = item.mode === 'style' ? styleSummary(item.style) : item.mode === 'blank' ? 'Hidden, leaving a gap' : item.mode === 'blur' ? 'Blurred' : 'Hidden';
-        if (said) return { main: 'Clicked: “' + (said.length > 60 ? said.slice(0, 59) + '…' : said) + '”', sub: what + (item.path ? ', on one page' : '') + ' · ' + item.sel };
-        return { main: item.sel, mono: true, sub: what + (item.path ? ', on one page' : '') };
+        const main = said ? 'Clicked: “' + (said.length > 60 ? said.slice(0, 59) + '…' : said) + '”' : selPlain(item.sel);
+        return { main, sub: what + (item.path ? ', on one page there' : ''), sel: item.sel };
+      }
+
+      // The site's small picture: the one saved when it was last visited (see keepIcon), else its first letter.
+      const ICON_RE = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
+      function siteIcon(from) {
+        const b = bucket(from);
+        const name = from.replace(/^www\./, '');
+        let n = 0;
+        for (const c of name) n = (n * 31 + c.charCodeAt(0)) % 997;
+        const letter = h('span', { class: 'vanish-ico l' + (n % 6), text: (name[0] || '?').toUpperCase(), 'aria-hidden': 'true' });
+        if (!b || typeof b.icon !== 'string' || b.icon.length > 12000 || !ICON_RE.test(b.icon)) return letter;
+        // (A site that forbids pictures written into the page shows the letter instead.)
+        const img = h('img', { class: 'vanish-ico', alt: '', onerror: () => img.replaceWith(letter) });
+        img.src = b.icon;
+        return img;
+      }
+
+      // Keeps this site's own small picture (the one in the browser tab) for that list, once the site has filters.
+      // Only a picture from this very site is read, which the browser has already fetched for the tab; it is shrunk
+      // to 32 pixels and saved with the rest. Nothing is fetched from anywhere else.
+      function keepIcon() {
+        const b = bucket(HOST);
+        if (dead || !b || (typeof b.icon === 'string' && atOf({ at: b.iconAt }) > Date.now() - 30 * 864e5)) return;
+        let url = null;
+        try {
+          const link = document.querySelector('link[rel~="icon" i][href]');
+          url = new URL(link ? link.getAttribute('href') : '/favicon.ico', location.href);
+        } catch (_) {
+          return;
+        }
+        if (url.protocol !== 'data:' && url.origin !== location.origin) return;
+        const img = new Image();
+        img.onload = () => {
+          if (dead) return;
+          try {
+            const c = document.createElement('canvas');
+            c.width = c.height = 32;
+            c.getContext('2d').drawImage(img, 0, 0, 32, 32);
+            const data = c.toDataURL('image/png');
+            if (data.length > 12000 || !ICON_RE.test(data)) return;
+            db = readDb();
+            const here = bucket(HOST);
+            if (!here) return;
+            here.icon = data;
+            here.iconAt = Date.now();
+            ctx.data.set(db); // not an edit of yours, so there is nothing to undo
+          } catch (_) {} // a picture the browser will not let us read: the letter stays
+        };
+        img.src = url.href;
+      }
+
+      // How the list was left (open or closed, which sites, sorting), so it opens the same way next time.
+      function saveView() {
+        db = readDb();
+        db.view = { others: !!ui.othersOpen, open: Array.from(ui.openSites).slice(-200), links: Array.from(ui.openLinks).slice(-200), sort: ui.sort, kind: ui.kindF };
+        ctx.data.set(db);
       }
 
       // A fresh copy for this site, or null if it does not pass the checks. Where it was clicked (path, the
       // fingerprint and the spare selectors used for repairs) belongs to the other site, so it is not copied.
-      function ruleCopy(r) {
+      function ruleCopy(r, on) {
         if (typeof r.sel !== 'string' || r.sel.length > 500 || !validSel(r.sel) || coversPage(r.sel)) return null;
         const restyled = r.mode === 'style';
         const style = restyled ? cleanStyle(r.style) : null;
         if (restyled && !style) return null;
-        const rule = { id: uid(), sel: r.sel, mode: restyled ? 'style' : ['hide', 'blank', 'blur'].includes(r.mode) ? r.mode : 'hide', on: true, at: Date.now() };
+        const rule = { id: uid(), sel: r.sel, mode: restyled ? 'style' : ['hide', 'blank', 'blur'].includes(r.mode) ? r.mode : 'hide', on: on !== false, at: Date.now() };
         if (style) rule.style = style;
         return rule;
+      }
+
+      // Inside change(): copies the picked filters of a site here. onOf(item) says whether a copy starts switched on.
+      function copyInto(from, picks, made, onOf) {
+        const src = bucket(from);
+        if (!src) return;
+        for (const p of picks) {
+          if (p.kind === 'r') {
+            const r = (Array.isArray(src.rules) ? src.rules : []).find((x) => x && x.id === p.id);
+            const copy = r && ruleCopy(r, onOf ? onOf(r) : true);
+            if (!copy) continue;
+            if (ruleHere(copy)) made.same++;
+            else {
+              bucket(HOST, true).rules.push(copy);
+              made.rules.push(copy.id);
+            }
+          } else {
+            const w = wordsIn(src).find((x) => x && x.id === p.id);
+            const text = w && cleanWord(w.text);
+            if (!text) continue;
+            if (wordHere(text)) made.same++;
+            else {
+              const word = { id: uid(), text, on: onOf ? onOf(w) : true, at: Date.now() };
+              if (w.act === 'text') word.act = 'text';
+              bucket(HOST, true).words.push(word);
+              made.words++;
+            }
+          }
+        }
       }
 
       // picks: [{ kind, id }]. Returns { rules: [ids of the new rules], words: n, same: n skipped as already here }.
       function copyFilters(from, picks) {
         const made = { rules: [], words: 0, same: 0 };
         if (from === HOST) return made;
-        change(() => {
-          const src = bucket(from);
-          if (!src) return;
-          for (const p of picks) {
-            if (p.kind === 'r') {
-              const r = (Array.isArray(src.rules) ? src.rules : []).find((x) => x && x.id === p.id);
-              const copy = r && ruleCopy(r);
-              if (!copy) continue;
-              if (ruleHere(copy)) made.same++;
-              else {
-                bucket(HOST, true).rules.push(copy);
-                made.rules.push(copy.id);
-              }
-            } else {
-              const w = wordsIn(src).find((x) => x && x.id === p.id);
-              const text = w && cleanWord(w.text);
-              if (!text) continue;
-              if (wordHere(text)) made.same++;
-              else {
-                const word = { id: uid(), text, on: true, at: Date.now() };
-                if (w.act === 'text') word.act = 'text';
-                bucket(HOST, true).words.push(word);
-                made.words++;
-              }
-            }
-          }
-        });
+        change(() => copyInto(from, picks, made));
         if (!made.rules.length && !made.words) past.pop(); // nothing changed: nothing to undo
         return made;
       }
@@ -2348,6 +2548,181 @@
         );
       }
 
+      /* ---- linked sets ---- */
+      function linkSite(from) {
+        if (from === HOST || from === ALL || !goodHost(from) || linksHere().some((l) => l.from === from)) return;
+        change(() => {
+          const b = bucket(HOST, true);
+          if (!Array.isArray(b.links)) b.links = [];
+          b.links.push({ from, on: true, skip: [], at: Date.now() });
+        });
+        const n = filtersOf(from).length;
+        toast('Linked ' + from + ': its ' + plural(n, 'filter') + (n === 1 ? ' now applies' : ' now apply') + ' here, and ones added there later will too.', { label: 'Undo', run: undo });
+      }
+
+      function patchLink(from, fn) {
+        change(() => {
+          const l = linksIn(bucket(HOST)).find((x) => x.from === from);
+          if (l) fn(l);
+        });
+      }
+
+      // keep: turn what the set applied here into this site's own copies (switched on or off as they were).
+      function unlink(from, keep) {
+        const made = { rules: [], words: 0, same: 0 };
+        change(() => {
+          const b = bucket(HOST);
+          const i = b && Array.isArray(b.links) ? b.links.findIndex((l) => l && l.from === from) : -1;
+          if (i < 0) return;
+          const l = b.links[i];
+          b.links.splice(i, 1);
+          if (!b.links.length) delete b.links;
+          if (!keep) return;
+          const skip = skipsOf(l);
+          const picks = filtersOf(from)
+            .filter(([kind, x]) => !skip.has(kind + ':' + x.id))
+            .map(([kind, x]) => ({ kind, id: x.id }));
+          copyInto(from, picks, made, (x) => l.on !== false && x.on !== false);
+        });
+        ui.unlinking = null;
+        const n = made.rules.length + made.words;
+        const said = keep ? 'Unlinked ' + from + '. ' + (n ? 'Kept ' + plural(n, 'filter') + ' as this site’s own copies.' : 'Nothing new to keep.') + (made.same ? ' Skipped ' + made.same + ' already here.' : '') : 'Unlinked ' + from + '. Its filters no longer apply here.';
+        toast(said, { label: 'Undo', run: undo });
+      }
+
+      // One filter's text, shared by the rows of other sites and of linked sets: its kind, what it is, what it
+      // does, the selector, whether it is on at that site, and when it was added there.
+      function filterBody(from, kind, item, d) {
+        const k = kindKey(kind, item);
+        const at = atOf(item);
+        return h(
+          'div',
+          { class: 'vanish-cmain' },
+          h('div', { class: 'vanish-ctop' }, h('span', { class: 'vanish-kind k-' + k, text: KINDS[k] }), h('span', { class: 'vanish-ct', text: d.main })),
+          h('div', { class: 'vanish-cs', text: d.sub }),
+          d.sel ? h('code', { class: 'vanish-csel', text: d.sel }) : null,
+          h('div', { class: 'vanish-cmeta' }, h('span', { class: 'vanish-state' + (item.on === false ? ' no' : ''), text: (item.on === false ? 'Off' : 'On') + ' at ' + from }), at ? h('span', { text: 'Added ' + ctx.fmtDate(new Date(at), 'short') }) : null)
+        );
+      }
+
+      function countChips(pairs) {
+        const n = { r: 0, p: 0, t: 0 };
+        for (const [kind, x] of pairs) n[kindKey(kind, x)]++;
+        const bits = [];
+        if (n.r) bits.push(['r', plural(n.r, 'hidden thing')]);
+        if (n.p) bits.push(['p', n.p === 1 ? '1 word hides posts' : n.p + ' words hide posts']);
+        if (n.t) bits.push(['t', n.t === 1 ? '1 word removed' : n.t + ' words removed']);
+        return h(
+          'div',
+          { class: 'vanish-counts' },
+          bits.map(([k, text]) => h('span', { class: 'vanish-cnt k-' + k, text }))
+        );
+      }
+
+      // A linked set in this site's list: one switch for the whole set here, how many apply, Include all, Unlink,
+      // and when opened every filter of the set with a tick to leave it out here only.
+      function linkCard(l) {
+        const from = l.from;
+        const on = l.on !== false;
+        const skip = skipsOf(l);
+        const items = filtersOf(from);
+        const left = items.filter(([kind, x]) => skip.has(kind + ':' + x.id)).length;
+        const offThere = items.filter(([, x]) => x.on === false).length;
+        const open = ui.openLinks.has(from);
+        // "applied": not left out here, and on at the other site (one switched off there is named apart)
+        const applied = items.filter(([kind, x]) => !skip.has(kind + ':' + x.id) && x.on !== false).length;
+        const status = !items.length ? 'Nothing saved there now; what is saved there later applies here' : (on ? applied + ' of ' + items.length + ' applied' : 'Switched off here, ' + (items.length - left) + ' of ' + items.length + ' chosen') + (offThere ? ' · ' + offThere + ' off at ' + from : '');
+        const sw = h('button', { class: 'sw', type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': 'Use the set linked from ' + from + ' on this site', onclick: () => patchLink(from, (x) => (x.on = !on)) }, h('span', { class: 'track' }, h('span', { class: 'knob' })));
+        const head = h(
+          'div',
+          { class: 'vanish-lhead' },
+          sw,
+          h(
+            'button',
+            {
+              class: 'vanish-oh' + (open ? ' open' : ''),
+              type: 'button',
+              'aria-expanded': String(open),
+              onclick: () => {
+                if (open) ui.openLinks.delete(from);
+                else ui.openLinks.add(from);
+                saveView();
+                renderPanel();
+              },
+            },
+            icon(KI.chev, 12),
+            siteIcon(from),
+            h('span', { class: 'vanish-ohn', text: from })
+          ),
+          h('span', { class: 'vanish-linktag' }, icon(KI.link, 12), 'Linked')
+        );
+        const acts = h(
+          'div',
+          { class: 'vanish-lacts' },
+          h('span', { class: 'vanish-lstat', text: status }),
+          left ? h('button', { class: 'b', type: 'button', onclick: () => patchLink(from, (x) => (x.skip = [])) }, 'Include all') : null,
+          h(
+            'button',
+            {
+              class: 'b',
+              type: 'button',
+              onclick: () => {
+                ui.unlinking = ui.unlinking === from ? null : from;
+                renderPanel();
+              },
+            },
+            icon(KI.x, 13),
+            'Unlink'
+          )
+        );
+        const ask =
+          ui.unlinking === from
+            ? h(
+                'div',
+                { class: 'vanish-lask' },
+                h('span', { class: 'vanish-lq', text: 'Unlink ' + from + '. What should happen to its filters here?' }),
+                h('button', { class: 'b bad', type: 'button', onclick: () => unlink(from, false) }, 'Remove the set'),
+                h('button', { class: 'b', type: 'button', onclick: () => unlink(from, true) }, 'Keep as copies'),
+                h(
+                  'button',
+                  {
+                    class: 'b',
+                    type: 'button',
+                    onclick: () => {
+                      ui.unlinking = null;
+                      renderPanel();
+                    },
+                  },
+                  'Cancel'
+                )
+              )
+            : null;
+        const body = open && items.length ? h('div', { class: 'vanish-oitems' }, items.map(([kind, x]) => linkRow(l, kind, x, skip, on))) : null;
+        return h('div', { class: 'vanish-lset' + (on ? '' : ' off'), 'data-link': from }, head, acts, ask, body);
+      }
+
+      function linkRow(l, kind, item, skip, on) {
+        const key = kind + ':' + item.id;
+        const inc = !skip.has(key);
+        const ck = h('input', {
+          type: 'checkbox',
+          class: 'vanish-ck',
+          checked: inc,
+          'aria-label': 'Apply this one on this site',
+          onchange: () =>
+            patchLink(l.from, (x) => {
+              const s = skipsOf(x);
+              if (ck.checked) s.delete(key);
+              else s.add(key);
+              x.skip = Array.from(s);
+            }),
+        });
+        // Resting the mouse on one that is at work here shows what it hides, as for this site's own.
+        const shows = on && inc && item.on !== false;
+        const hover = shows ? (e) => hoverRow(kind === 'r' ? item : null, e, kind === 'w' ? item : null) : null;
+        return h('div', { class: 'vanish-crow vanish-lrow' + (inc ? '' : ' out'), 'data-kind': kind, onmouseenter: hover, onmousemove: hover, onmouseleave: shows ? () => preview(null) : null }, ck, filterBody(l.from, kind, item, filterText(kind, item)), inc ? null : h('span', { class: 'tag vanish-dup', text: 'left out here' }));
+      }
+
       // Dragging one filter onto this site's part of the menu copies it. The drag is made of real pointer events,
       // held by the row once it moves (pointer capture), so nothing is dragged out to the page.
       function dragStart(e, row, from, kind, id) {
@@ -2394,16 +2769,15 @@
         row.addEventListener('lostpointercapture', stop);
       }
 
-      function otherRow(from, kind, item) {
+      function otherRow(from, kind, item, d) {
         const key = tickKey(from, kind, item.id);
         const dup = kind === 'r' ? ruleHere(item) : wordHere(item.text);
-        const d = filterText(kind, item);
         const check = h('input', {
           type: 'checkbox',
           class: 'vanish-ck',
           checked: !dup && ui.ticked.has(key),
           disabled: dup,
-          title: dup ? 'Already on this site' : 'Tick to copy this one',
+          'aria-label': dup ? 'Already on this site' : 'Tick to copy this one',
           onchange: () => {
             if (check.checked) ui.ticked.add(key);
             else ui.ticked.delete(key);
@@ -2413,55 +2787,63 @@
         });
         const row = h(
           'div',
-          { class: 'vanish-crow' + (dup ? ' dup' : ''), 'data-kind': kind, title: dup ? 'Already on this site' : 'Drag it onto this site’s list to copy it', onpointerdown: (e) => dragStart(e, row, from, kind, item.id) },
+          { class: 'vanish-crow' + (dup ? ' dup' : ''), 'data-kind': kind, onpointerdown: (e) => dragStart(e, row, from, kind, item.id) },
           check,
-          h('div', { class: 'vanish-cmain' }, h('span', { class: 'vanish-ct' + (d.mono ? ' mono' : ''), text: d.main, title: d.main }), h('span', { class: 'vanish-cs', text: d.sub, title: d.sub })),
+          filterBody(from, kind, item, d),
           dup ? h('span', { class: 'tag vanish-dup', text: 'already here' }) : null
         );
         return row;
       }
 
-      function otherSite(from) {
-        const items = filtersOf(from);
-        const open = ui.openSites.has(from);
+      // One other site: a header with its picture, name and counts by kind, "Apply all to this site", and, when
+      // open, its filters (scrolling inside if there are many) with the copy buttons.
+      function otherSite(s, forced) {
+        const from = s.from;
+        const open = forced || ui.openSites.has(from);
+        const linked = linksHere().some((l) => l.from === from);
         const head = h(
           'div',
-          { class: 'vanish-orow' },
+          { class: 'vanish-ohead' },
           h(
-            'button',
-            {
-              class: 'vanish-oh' + (open ? ' open' : ''),
-              type: 'button',
-              title: (open ? 'Hide' : 'Show') + ' the filters saved for ' + from,
-              'aria-expanded': String(open),
-              onclick: () => {
-                if (open) ui.openSites.delete(from);
-                else ui.openSites.add(from);
-                renderPanel();
+            'div',
+            { class: 'vanish-orow' },
+            h(
+              'button',
+              {
+                class: 'vanish-oh' + (open ? ' open' : ''),
+                type: 'button',
+                'aria-expanded': String(open),
+                onclick: () => {
+                  if (ui.openSites.has(from) || forced) ui.openSites.delete(from);
+                  else ui.openSites.add(from);
+                  saveView();
+                  drawOtherList();
+                },
               },
-            },
-            icon(KI.chev, 12),
-            h('span', { class: 'vanish-ohn', text: from })
+              icon(KI.chev, 12),
+              siteIcon(from),
+              h('span', { class: 'vanish-ohn', text: from })
+            ),
+            h(
+              'button',
+              {
+                class: 'ib',
+                type: 'button',
+                'aria-label': 'Forget everything saved for ' + from,
+                onclick: () => {
+                  change(() => {
+                    delete db.sites[from];
+                  });
+                  toast('Forgot ' + from, { label: 'Undo', run: undo });
+                },
+              },
+              icon(KI.trash, 14)
+            )
           ),
-          h('span', { class: 'vanish-n', text: String(items.length) }),
-          h(
-            'button',
-            {
-              class: 'ib',
-              type: 'button',
-              title: 'Forget everything saved for ' + from,
-              onclick: () => {
-                change(() => {
-                  delete db.sites[from];
-                });
-                toast('Forgot ' + from, { label: 'Undo', run: undo });
-              },
-            },
-            icon(KI.trash, 14)
-          )
+          h('div', { class: 'vanish-ometa' }, countChips(s.all), linked ? h('span', { class: 'vanish-applied' }, icon(KI.check, 13), 'Linked here') : h('button', { class: 'b vanish-apply', type: 'button', onclick: () => linkSite(from) }, icon(KI.link, 13), 'Apply all to this site'))
         );
         if (!open) return h('div', { class: 'vanish-osite', 'data-site': from }, head);
-        const tickBtn = h('button', { class: 'b', type: 'button', title: 'Copy the ticked filters of ' + from + ' to ' + HOST, disabled: !items.some(([k, x]) => ui.ticked.has(tickKey(from, k, x.id))), onclick: () => copyTicked(from) }, icon(KI.copy, 14), 'Copy ticked to this site');
+        const tickBtn = h('button', { class: 'b', type: 'button', disabled: !s.all.some(([k, x]) => ui.ticked.has(tickKey(from, k, x.id))), onclick: () => copyTicked(from) }, icon(KI.copy, 14), 'Copy ticked to this site');
         ui.tickBtns.set(from, tickBtn);
         return h(
           'div',
@@ -2470,31 +2852,65 @@
           h(
             'div',
             { class: 'vanish-obody' },
-            items.map(([kind, item]) => otherRow(from, kind, item)),
-            h('div', { class: 'vanish-ocopy' }, tickBtn, h('button', { class: 'b', type: 'button', title: 'Copy every filter of ' + from + ' to ' + HOST + ', skipping any already here', onclick: () => copyAll(from) }, icon(KI.copy, 14), 'Copy all to this site'))
+            h(
+              'div',
+              { class: 'vanish-oitems' },
+              s.items.map((x) => otherRow(from, x.kind, x.item, x.d))
+            ),
+            h('div', { class: 'vanish-ocopy' }, tickBtn, h('button', { class: 'b', type: 'button', onclick: () => copyAll(from) }, icon(KI.copy, 14), 'Copy all to this site'))
           )
         );
       }
 
-      function drawOthers() {
+      function otherHosts() {
         const saved = (k) => db.sites[k].rules.length + wordsIn(db.sites[k]).length;
-        const others = Object.keys(db.sites)
-          .filter((k) => k !== HOST && k !== ALL && db.sites[k] && Array.isArray(db.sites[k].rules) && saved(k))
-          .sort();
+        return Object.keys(db.sites).filter((k) => k !== HOST && k !== ALL && db.sites[k] && Array.isArray(db.sites[k].rules) && saved(k));
+      }
+
+      function sortItems(items) {
+        const key = (x) => x.d.main.replace(/^[^\p{L}\p{N}]+/u, '');
+        const byName = (a, b) => key(a).localeCompare(key(b), undefined, { sensitivity: 'base' });
+        const order = { r: 0, p: 1, t: 2 };
+        if (ui.sort === 'name') return items.slice().sort(byName);
+        if (ui.sort === 'date') return items.slice().sort((a, b) => atOf(b.item) - atOf(a.item) || byName(a, b));
+        return items.slice().sort((a, b) => order[a.k] - order[b.k]); // by kind, each kind in the order it was saved
+      }
+
+      function openAll(yes) {
+        if (yes) for (const k of otherHosts()) ui.openSites.add(k);
+        else ui.openSites.clear();
+        saveView();
+        drawOtherList();
+      }
+
+      // The sites, filtered by the search box and the kind, sorted. Searching opens every site that matches.
+      function drawOtherList() {
+        if (!ui.oList) return;
         ui.tickBtns = new Map();
-        ui.others.replaceChildren();
-        if (!others.length) return;
-        const d = h(
-          'details',
-          { open: ui.othersOpen },
-          h('summary', { text: 'Filters from other sites (' + others.length + ')' }),
-          h('div', { class: 'vanish-ohelp', text: 'Open a site to copy its filters here: tick some, copy them all, or drag one onto the list above. A copy is this site’s own.' }),
-          others.map(otherSite)
-        );
-        d.addEventListener('toggle', () => {
-          ui.othersOpen = d.open;
-        });
-        ui.others.append(d);
+        const q = ui.oSearch.value.replace(/\s+/g, ' ').trim().toLowerCase();
+        const sites = [];
+        for (const from of otherHosts()) {
+          const all = filtersOf(from);
+          let items = all.map(([kind, item]) => {
+            const d = filterText(kind, item);
+            return { kind, item, d, k: kindKey(kind, item) };
+          });
+          if (ui.kindF !== 'all') items = items.filter((x) => (ui.kindF === 'r') === (x.kind === 'r'));
+          if (q && !from.toLowerCase().includes(q)) items = items.filter((x) => (x.d.main + ' ' + x.d.sub + ' ' + (x.d.sel || '') + ' ' + KINDS[x.k]).toLowerCase().includes(q));
+          if (!items.length && (q || ui.kindF !== 'all')) continue;
+          sites.push({ from, all, items: sortItems(items), newest: all.reduce((m, [, x]) => Math.max(m, atOf(x)), 0) });
+        }
+        if (ui.sort === 'date') sites.sort((a, b) => b.newest - a.newest || a.from.localeCompare(b.from));
+        else sites.sort((a, b) => a.from.localeCompare(b.from));
+        ui.oList.replaceChildren(...(sites.length ? sites.map((s) => otherSite(s, !!q)) : [h('div', { class: 'vanish-empty', text: q ? 'No filter on another site matches “' + q + '”.' : 'No filters of that kind on other sites.' })]));
+      }
+
+      function drawOthers() {
+        const others = otherHosts();
+        ui.oSum.textContent = 'Filters from other sites (' + others.length + ')';
+        ui.others.hidden = !others.length;
+        if (ui.others.open !== ui.othersOpen) ui.others.open = ui.othersOpen;
+        drawOtherList();
       }
 
       /* ---- the panel: what Kit's menu shows under this tool's buttons ---- */
@@ -2520,7 +2936,59 @@
         ui.wordList = h('div', { class: 'vanish-list', hidden: true });
         ui.wordIn = h('input', { class: 'in', type: 'text', placeholder: 'Type a word to hide, e.g. sponsored', spellcheck: false, autocomplete: 'off', maxLength: 80 });
         ui.wordIn._enter = addWordFromBox;
-        ui.others = h('div', { class: 'vanish-others' });
+        // Filters from other sites: built once, so the search box keeps its text while the list is redrawn.
+        ui.oSum = h('summary');
+        ui.oSearch = h('input', { class: 'in', type: 'search', placeholder: 'Search the filters of every other site', spellcheck: false, autocomplete: 'off', 'data-keep': 'vanish:others', oninput: () => drawOtherList() });
+        const kindPick = select(
+          [
+            ['all', 'All kinds'],
+            ['r', 'Hidden things'],
+            ['w', 'Words'],
+          ],
+          ui.kindF,
+          (v) => {
+            ui.kindF = v;
+            saveView();
+            drawOtherList();
+          }
+        );
+        const sortPick = select(
+          [
+            ['kind', 'Sort by kind'],
+            ['name', 'Sort by name'],
+            ['date', 'Newest first'],
+          ],
+          ui.sort,
+          (v) => {
+            ui.sort = v;
+            saveView();
+            drawOtherList();
+          }
+        );
+        kindPick.setAttribute('aria-label', 'Show which kind');
+        sortPick.setAttribute('aria-label', 'Sort');
+        ui.oList = h('div', { class: 'vanish-olist' });
+        ui.others = h(
+          'details',
+          { class: 'vanish-others' },
+          ui.oSum,
+          h('div', { class: 'vanish-ohelp', text: 'Apply all links a whole site’s filters here as one set that stays in step with that site. Or copy them: tick some, copy them all, or drag one onto this site’s list above. A copy is this site’s own.' }),
+          h(
+            'div',
+            { class: 'vanish-otools' },
+            ui.oSearch,
+            h('div', { class: 'vanish-obar' }, kindPick, sortPick, h('button', { class: 'b', type: 'button', onclick: () => openAll(true) }, 'Expand all'), h('button', { class: 'b', type: 'button', onclick: () => openAll(false) }, 'Collapse all'))
+          ),
+          ui.oList
+        );
+        ui.others.addEventListener('toggle', () => {
+          if (ui.othersOpen === ui.others.open) return;
+          ui.othersOpen = ui.others.open;
+          saveView();
+        });
+        ui.linkCount = h('span', { class: 'vanish-n' });
+        ui.linkHead = h('div', { class: 'vanish-sh' }, 'Linked from other sites', ui.linkCount);
+        ui.linkList = h('div', { class: 'vanish-list' });
         // This site's part: a filter from another site dragged onto it is copied here.
         ui.here = h(
           'div',
@@ -2531,7 +2999,9 @@
           ui.wordList,
           h('div', { class: 'vanish-sh' }, 'Hidden on this site', ui.count),
           ui.list,
-          h('div', { class: 'vanish-addrow' }, ui.addIn, h('button', { class: 'b', type: 'button', title: 'Hide whatever this CSS selector matches', onclick: addCustom }, icon(KI.plus), 'Add'))
+          h('div', { class: 'vanish-addrow' }, ui.addIn, h('button', { class: 'b', type: 'button', title: 'Hide whatever this CSS selector matches', onclick: addCustom }, icon(KI.plus), 'Add')),
+          ui.linkHead,
+          ui.linkList
         );
         ui.clearBtn = h('button', { class: 'b bad', type: 'button', title: 'Forget every rule and word saved for this site', onclick: clearSite }, icon(KI.trash), h('span', { text: 'Clear site' }));
         // The file box lies over the Import button, so it is your own click that opens the browser's file chooser.
@@ -2589,6 +3059,12 @@
         ui.wordCount.textContent = words.length ? String(words.length) : '';
         ui.wordList.replaceChildren(...words.map(wordRow));
         ui.wordList.hidden = !words.length;
+
+        const links = linksHere();
+        if (ui.unlinking && !links.some((l) => l.from === ui.unlinking)) ui.unlinking = null;
+        ui.linkCount.textContent = links.length ? String(links.length) : '';
+        ui.linkHead.hidden = ui.linkList.hidden = !links.length;
+        ui.linkList.replaceChildren(...links.map(linkCard));
 
         drawOthers();
       }
@@ -2783,6 +3259,7 @@
           settle();
           repairSoon(); // give the page a moment to settle first
         });
+      ctx.whenLoaded(() => ctx.after(2500, keepIcon)); // this site's small picture, for the list on other sites
 
       /* ---- switching off: put the page back exactly as the site made it ---- */
       function stop() {
@@ -2916,34 +3393,64 @@
       '.vanish-addrow .in,.vanish-wordrow .in{flex:1}',
       '.vanish-empty{padding:14px 12px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:11px;line-height:1.7;font-size:12.5px}',
       '.vanish-others{font-size:12px;color:var(--mute)}',
-      '.vanish-others:empty{display:none}',
-      '.vanish-others summary{cursor:pointer;padding:4px 2px}',
+      '.vanish-others[hidden]{display:none}',
+      '.vanish-others summary{cursor:pointer;padding:4px 2px;font-weight:600;color:var(--fg)}',
       '.vanish-here{position:relative;display:flex;flex-direction:column;gap:9px;min-width:0;border-radius:12px}',
       '.vanish-drophint{display:none;position:absolute;left:0;right:0;top:0;z-index:1;padding:6px;text-align:center;font-size:12px;color:var(--fg);background:var(--bg);border:1px dashed var(--line);border-radius:9px;pointer-events:none}',
       '.vanish-here.vanish-drop{outline:2px dashed var(--line);outline-offset:4px}',
       '.vanish-here.vanish-drop .vanish-drophint{display:block}',
       '.vanish-here.vanish-drop.over{outline-color:var(--vk);background:rgba(61,214,140,.07)}',
       '.vanish-here.vanish-drop.over .vanish-drophint{border-color:var(--vk)}',
-      '.vanish-ohelp{padding:2px 2px 6px;line-height:1.45}',
-      '.vanish-osite{display:flex;flex-direction:column;gap:5px;padding:1px 0}',
-      '.vanish-orow{display:flex;align-items:center;gap:8px;padding:1px 0 1px 4px}',
-      '.vanish-oh{flex:1;min-width:0;display:flex;align-items:center;gap:6px;padding:3px 2px;background:none;border:0;font:inherit;color:var(--fg);cursor:pointer;text-align:left}',
-      '.vanish-oh svg{flex:none;transition:transform .12s}',
-      '.vanish-oh.open svg{transform:rotate(90deg)}',
+      '.vanish-ohelp{padding:0 2px;line-height:1.45;margin-top:4px}',
+      '.vanish-otools{display:flex;flex-direction:column;gap:6px;margin:8px 0}',
+      '.vanish-obar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}',
+      '.vanish-obar .b{flex:none;padding:4px 8px;font-size:11.5px;white-space:nowrap}',
+      '.vanish-obar .pickr.vanish-pick{flex:1 1 0;min-width:0;max-width:none}',
+      '.vanish-olist{display:flex;flex-direction:column;gap:8px}',
+      '.vanish-osite,.vanish-lset{display:flex;flex-direction:column;gap:7px;padding:8px 9px;border-radius:12px;background:rgba(0,0,0,.16);border:1px solid var(--line)}',
+      '.vanish-ohead{display:flex;flex-direction:column;gap:5px}',
+      '.vanish-orow,.vanish-lhead{display:flex;align-items:center;gap:8px;min-width:0}',
+      '.vanish-oh{flex:1;min-width:0;display:flex;align-items:center;gap:7px;padding:2px 0;background:none;border:0;font:inherit;font-size:13px;font-weight:600;line-height:1.3;color:var(--fg);cursor:pointer;text-align:left}',
+      '.vanish-oh>svg{flex:none;transition:transform .12s;color:var(--mute)}',
+      '.vanish-oh.open>svg{transform:rotate(90deg)}',
       '.vanish-ohn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.vanish-obody{display:flex;flex-direction:column;gap:5px;padding:0 0 6px 22px}',
-      '.vanish-crow{display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border-radius:10px;background:rgba(0,0,0,.18);border:1px solid transparent;cursor:grab;touch-action:none}',
+      '.vanish-ico{flex:none;width:18px;height:18px;border-radius:5px;object-fit:contain;display:inline-flex;align-items:center;justify-content:center;font-family:inherit;font-size:10.5px;font-weight:700;line-height:1;color:#fff}',
+      '.vanish-ico.l0{background:#b45b5b}.vanish-ico.l1{background:#4f7fb8}.vanish-ico.l2{background:#3f9a72}.vanish-ico.l3{background:#9a6fc0}.vanish-ico.l4{background:#b8873a}.vanish-ico.l5{background:#4b9aa6}',
+      '.vanish-ometa{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-left:19px}',
+      '.vanish-counts{display:flex;flex-wrap:wrap;gap:5px;flex:1;min-width:0}',
+      '.vanish-cnt,.vanish-kind{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:600;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.08);color:var(--fg);white-space:nowrap}',
+      '.vanish-cnt::before,.vanish-kind::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--vh)}',
+      '.vanish-cnt.k-p::before,.vanish-kind.k-p::before{background:#f0b44c}',
+      '.vanish-cnt.k-t::before,.vanish-kind.k-t::before{background:#8ab4ff}',
+      '.vanish-apply{padding:4px 9px;font-size:11.5px;white-space:nowrap}',
+      '.vanish-applied,.vanish-linktag{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--vk);white-space:nowrap}',
+      '.vanish-obody{display:flex;flex-direction:column;gap:7px}',
+      '.vanish-oitems{display:flex;flex-direction:column;gap:5px;max-height:320px;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}',
+      '.vanish-crow{display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border-radius:10px;background:rgba(0,0,0,.2);border:1px solid transparent;cursor:grab;touch-action:none}',
       '.vanish-crow:hover{border-color:var(--line)}',
-      '.vanish-crow.dup{cursor:default;opacity:.6}',
+      '.vanish-crow.dup{cursor:default}',
+      '.vanish-crow.dup .vanish-cmain{opacity:.6}',
       '.vanish-crow.dragging{cursor:grabbing;border-color:var(--vk);opacity:.75}',
-      '.vanish-cmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}',
-      '.vanish-ct{color:var(--fg);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.vanish-ct.mono{font:500 12px/1.4 var(--mono)}',
-      '.vanish-cs{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.vanish-lrow{cursor:default;touch-action:auto}',
+      '.vanish-lrow.out .vanish-cmain{opacity:.5}',
+      '.vanish-cmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}',
+      '.vanish-ctop{display:flex;align-items:baseline;gap:7px;min-width:0}',
+      '.vanish-ct{flex:1;min-width:0;color:var(--fg);font-size:12.5px;line-height:1.35;word-break:break-word}',
+      '.vanish-cs{font-size:11px;line-height:1.35}',
+      '.vanish-csel{font:500 11px/1.35 var(--mono);color:#ffd9d9;opacity:.8;word-break:break-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
+      '.vanish-cmeta{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:10.5px}',
+      '.vanish-state{color:var(--vk)}',
+      '.vanish-state.no{color:#ffb4b4}',
       '.vanish-dup{flex:none;font-size:10.5px}',
       '.vanish-ocopy{display:flex;gap:6px;flex-wrap:wrap}',
       '.vanish-ocopy .b{flex:1 1 0;min-width:0;font-size:12px;white-space:nowrap}',
-      '.vanish-ocopy .b:disabled{opacity:.5;cursor:default}',
+      '.vanish-ocopy .b:disabled,.vanish-obar .b:disabled{opacity:.5;cursor:default}',
+      '.vanish-lset.off .vanish-oh,.vanish-lset.off .vanish-lstat{opacity:.6}',
+      '.vanish-lacts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-left:38px}',
+      '.vanish-lacts .b,.vanish-lask .b{padding:4px 9px;font-size:11.5px}',
+      '.vanish-lstat{flex:1;min-width:0;font-size:11.5px;color:var(--mute)}',
+      '.vanish-lask{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px;border-radius:9px;background:rgba(255,180,84,.1);border:1px solid rgba(255,180,84,.35)}',
+      '.vanish-lq{flex:1 1 100%;font-size:12px;color:var(--fg)}',
       '.vanish-pf{display:flex;gap:6px}',
       '.vanish-pf .b{flex:1 1 0;min-width:0;font-size:12px}',
       '.vanish-pf .b.sure{background:rgba(255,107,107,.28)}',

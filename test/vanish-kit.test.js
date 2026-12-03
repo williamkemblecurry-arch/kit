@@ -11,6 +11,7 @@
 //   5. Kit in a real separate world, driven by coordinates and the keyboard.
 //   6. Pictures of the tool at work (test/shots/vanish-*.png).
 //   7. Filters from other sites: copying hides and words from one site to another (part "copy").
+//   8. Linked sets: a whole site's filters applied here, kept in step, with exceptions, export and import (part "link").
 // The standalone script is only read, never changed: test/fixtures/vanish-1.2.1.user.js
 const { launch } = require('./harness');
 const { route, helpers } = require('./vanish-helpers');
@@ -691,7 +692,7 @@ async function chat(check) {
   const help = (/TOOL vanish "Hide and edit"[\s\S]*?How to use it: (.*)/.exec(manual) || [])[1] || '';
   check('[chat] the manual sent to Claude names the tool, with its shortcuts and the keys that work while the menu is open', manual.includes('TOOL vanish "Hide and edit"') && ['Shortcut. Open the Hide and edit menu (open): Alt+Shift+H', 'Shortcut. Open the Hide and edit menu (second shortcut) (open2): Ctrl+Shift+H', 'Shortcut. Hide mode, while the Kit menu is open (hide): H', 'Shortcut. Edit mode, while the Kit menu is open (edit): E', 'Shortcut. Focus mode, while the Kit menu is open (focus): F', 'Shortcut. Clear pop-ups, while the Kit menu is open (popups): C'].every((s) => manual.includes(s)), manual.split('\n').filter((l) => /Shortcut\./.test(l)));
   check('[chat] and its actions: the four modes, peek and undo', ['Action. Hide mode (hide)', 'Action. Edit mode (edit)', 'Action. Focus mode (focus)', 'Action. Clear pop-ups (popups)', 'Action. Peek at what is hidden (peek)', 'Action. Undo the last change (undo)'].every((s) => manual.includes(s)), manual.split('\n').filter((l) => /Action\./.test(l)));
-  check('[chat] and its help: how to open it, the modes and their keys, hide by word, peek, export and import; about 1,200 characters, with none of the changeable shortcuts written into it', help.length > 900 && help.length <= 1350 && ['Hide mode:', 'Edit mode:', 'Focus mode:', 'Clear pop-ups', 'Hide by word:', 'remove just the word', 'peeks at what is hidden', 'Export and Import', 'Open it with its shortcut', 'S switches', 'Z undoes', 'M opens the menu', 'T moves the bar'].every((s) => help.includes(s)) && !/Alt\+|Ctrl\+|Shift\+H|Option/.test(help), { length: help.length });
+  check('[chat] and its help: how to open it, the modes and their keys, hide by word, peek, export and import; about 1,200 characters, with none of the changeable shortcuts written into it', help.length > 900 && help.length <= 1550 && ['Hide mode:', 'Edit mode:', 'Focus mode:', 'Clear pop-ups', 'Hide by word:', 'remove just the word', 'peeks at what is hidden', 'Export and Import', 'Open it with its shortcut', 'S switches', 'Z undoes', 'M opens the menu', 'T moves the bar'].every((s) => help.includes(s)) && !/Alt\+|Ctrl\+|Shift\+H|Option/.test(help), { length: help.length });
   check('[chat] with the tool running, Claude is told it can propose hide rules and word rules', manual.includes('Hide something here: <kit-hide>') && manual.includes('<kit-word><word>'));
 
   check('[chat] a hide card shows the selector and what it matches, checked by the real tool', (await last('.hide').locator('.asst-ctitle').textContent()) === 'Hide rule' && (await last('.hide').locator('.asst-sel').textContent()) === '#ad-banner' && /1 match on this page\./.test(await last('.hide').textContent()) && site().rules.length === 0);
@@ -921,7 +922,7 @@ async function copying(check) {
   const rows = await t.kit.texts('.vanish-crow');
   check(
     '[copy] the other site opens to its five filters, each described plainly, and the one already here is marked',
-    (await t.ui('.vanish-others summary').textContent()) === 'Filters from other sites (1)' && rows.length === 5 && /Clicked: “We use cookies\. Accept”/.test(rows[0]) && /Word: removes just the word/.test(rows[3]) && /already here/.test(rows[2]) && (await row('#ad-banner').locator('input').isDisabled()),
+    (await t.ui('.vanish-others summary').textContent()) === 'Filters from other sites (1)' && rows.length === 5 && /Clicked: “We use cookies\. Accept”/.test(rows[0]) && /^Removes word“sale”Takes just this word out/.test(rows[4]) && /^Hidden thingThe part called “ad banner”.*already here/.test(rows[2]) && (await row('#ad-banner').locator('input').isDisabled()),
     rows
   );
 
@@ -965,6 +966,142 @@ async function copying(check) {
   await t.browser.close();
 }
 
+// 8. Linked sets (1.37.0): the redesigned list, "Apply all to this site", a set that stays in step, exceptions.
+const DAY = 864e5;
+const LINK_DATA = {
+  v: 1,
+  sites: {
+    'feed.test': {
+      rules: [
+        { id: 'k1', sel: '#cookie-bar', mode: 'hide', on: true, at: Date.UTC(2026, 9, 2), fp: { tag: 'div', txt: 'We use cookies. Accept', w: 300, h: 30, path: '/' }, alt: ['div#cookie-bar'] },
+        { id: 'k2', sel: '.side-promo', mode: 'blur', on: false, at: Date.UTC(2026, 9, 3) },
+      ],
+      words: [
+        { id: 'kw1', text: 'Careers', on: true, at: Date.UTC(2026, 9, 4) },
+        { id: 'kw2', text: 'SPRING', on: true, act: 'text', at: Date.UTC(2026, 9, 5) },
+      ],
+    },
+    'news.test': { rules: [{ id: 'n1', sel: 'aside.newsletter-box', mode: 'hide', on: true, at: Date.UTC(2026, 10, 20) }], words: [] },
+    'shop.test': { rules: [{ id: 's1', sel: '#more', mode: 'hide', on: true }], words: [] },
+  },
+};
+
+async function linking(check) {
+  const t = await launch({ tools: ['vanish'], route: testRoute({ calls: [], queue: [] }), GM: { 'kit:data:vanish': J(LINK_DATA) } });
+  const { page } = t;
+  const x = helpers(t);
+  await page.goto('http://shop.test/');
+  await x.panelKey();
+  await t.wait(150);
+  await t.ui('.vanish-others summary').click();
+  const site = (host) => t.ui('.vanish-osite[data-site="' + host + '"]');
+  const head = (host) => t.kit.texts('.vanish-osite[data-site="' + host + '"] .vanish-cnt');
+  await site('feed.test').locator('.vanish-oh').click();
+  await t.wait(100);
+  const rows = await t.kit.texts('.vanish-osite[data-site="feed.test"] .vanish-crow');
+  check(
+    '[link] each site has a header with its letter, name and counts by kind; each filter its kind, plain words, on or off there, and the date',
+    J(await head('feed.test')) === J(['2 hidden things', '1 word hides posts', '1 word removed']) && (await t.kit.text('.vanish-osite[data-site="feed.test"] .vanish-ico')) === 'F' && rows.length === 4 && /^Hidden thingThe part marked “side promo”|^Hidden thingParts marked “side promo”/.test(rows[1]) && /Off at feed\.test/.test(rows[1]) && /Added Oct 3, 2026/.test(rows[1]) && /^Hides posts“Careers”/.test(rows[2]),
+    [await head('feed.test'), rows]
+  );
+
+  // search across every site, a kind filter, newest first, and the open sites remembered
+  await t.ui('.vanish-otools input').fill('newsletter');
+  await t.wait(80);
+  const found = await t.kit.texts('.vanish-osite');
+  await t.ui('.vanish-otools input').fill('');
+  await t.choose(t.ui('.vanish-obar select').first(), 'w');
+  await t.wait(80);
+  const words = await t.kit.count('.vanish-osite');
+  await t.choose(t.ui('.vanish-obar select').first(), 'all');
+  await t.choose(t.ui('.vanish-obar select').nth(1), 'date');
+  await t.wait(80);
+  const order = await page.evaluate(() => Array.from(window.__kitRoot.querySelectorAll('.vanish-osite')).map((e) => e.dataset.site));
+  check(
+    '[link] search finds a filter on any site and opens it; Words shows only sites with words; Newest first puts the newest site first; the open site is remembered',
+    found.length === 1 && /news\.test/.test(found[0]) && /Parts marked “newsletter box”|Side panels marked “newsletter box”/.test(found[0]) && words === 1 && J(order) === J(['news.test', 'feed.test']) && J(x.store().view.open) === J(['feed.test']) && x.store().view.sort === 'date',
+    [found, words, order, x.store().view]
+  );
+
+  // Apply all: one linked set, read from feed.test, which stays as it was
+  await site('feed.test').locator('.vanish-apply').click();
+  await t.wait(200);
+  const here = () => x.store().sites['shop.test'];
+  const tagged = () => page.evaluate(() => Array.from(document.querySelectorAll('[data-kv-word]')).map((e) => e.textContent.trim()));
+  const stat = () => t.kit.text('.vanish-lset[data-link="feed.test"] .vanish-lstat');
+  check(
+    '[link] "Apply all to this site" links the set: its filters work here, nothing is copied, feed.test is untouched, and the set shows "3 of 4 applied"',
+    J(here().links.map((l) => [l.from, l.on, l.skip.length])) === J([['feed.test', true, 0]]) && here().rules.length === 1 && !here().words.length && (await x.disp('#cookie-bar')) === 'none' && (await tagged()).some((s) => s.includes('Careers')) && (await stat()) === '3 of 4 applied · 1 off at feed.test' && J(x.store().sites['feed.test']) === J(LINK_DATA.sites['feed.test']) && (await t.kit.text('.vanish-osite[data-site="feed.test"] .vanish-applied')) === 'Linked here',
+    [here(), await stat()]
+  );
+
+  // a word added on feed.test later (in another tab) applies here too
+  const other = await t.context.newPage();
+  await other.goto('http://feed.test/');
+  await other.keyboard.press('Alt+Shift+KeyH');
+  await other.waitForTimeout(150);
+  await other.locator('kit=.vanish-wordrow input').fill('Headlamp');
+  await other.keyboard.press('Enter');
+  await other.waitForTimeout(300);
+  await other.close();
+  await page.bringToFront();
+  await t.wait(200);
+  check('[link] a word added on feed.test later applies here too, without touching this site\'s own list', (await tagged()).some((s) => s.startsWith('Headlamp')) && !here().words.length && (await stat()).startsWith('4 of 5 applied'), [await tagged(), await stat()]);
+
+  // exceptions: leave the cookie bar out here only, then include all again; then switch the whole set off
+  await t.ui('.vanish-lset[data-link="feed.test"] .vanish-oh').click();
+  await t.wait(100);
+  await t.ui('.vanish-lrow', { hasText: 'We use cookies' }).locator('input').uncheck();
+  await t.wait(150);
+  const left = [await x.disp('#cookie-bar'), await stat(), here().links[0].skip];
+  await t.ui('.vanish-lacts .b', { hasText: 'Include all' }).click();
+  await t.wait(150);
+  const back = await x.disp('#cookie-bar');
+  await t.ui('.vanish-lset[data-link="feed.test"] .sw').click();
+  await t.wait(150);
+  const off = [await x.disp('#cookie-bar'), (await tagged()).length, await stat()];
+  check(
+    '[link] a tick leaves one filter out here only ("3 of 5 applied"), Include all brings it back, and the switch turns the whole set off here',
+    left[0] !== 'none' && /^3 of 5 applied/.test(left[1]) && J(left[2]) === J(['r:k1']) && back === 'none' && off[0] !== 'none' && off[1] === 0 && /^Switched off here/.test(off[2]) && J(x.store().sites['feed.test'].rules) === J(LINK_DATA.sites['feed.test'].rules),
+    [left, back, off]
+  );
+  await t.ui('.vanish-lset[data-link="feed.test"] .sw').click();
+  await t.ui('.vanish-lrow', { hasText: 'SPRING' }).locator('input').uncheck();
+  await t.wait(150);
+  await t.shot('vanish-link.png');
+
+  // export carries the set and its exception; unlink keeping copies; import into an empty browser brings the set back
+  const [dl] = await Promise.all([page.waitForEvent('download'), t.ui('.vanish-pf .b').first().click()]);
+  const file = path.join(t.shots, 'vanish-link-export.json');
+  await dl.saveAs(file);
+  const E = JSON.parse(fs.readFileSync(file, 'utf8'));
+  await t.ui('.vanish-lacts .b', { hasText: 'Unlink' }).click();
+  await t.ui('.vanish-lask .b', { hasText: 'Keep as copies' }).click();
+  await t.wait(150);
+  const kept = here();
+  check(
+    '[link] Export carries the linked set with what is left out; Unlink can keep its filters as this site\'s own copies (the left-out one is not kept)',
+    J(E.sites['shop.test'].links) === J([{ from: 'feed.test', on: true, skip: ['w:kw2'] }]) && !kept.links && kept.rules.some((r) => r.sel === '#cookie-bar' && r.on) && kept.rules.some((r) => r.sel === '.side-promo' && r.on === false) && J(kept.words.map((w) => w.text).sort()) === J(['Careers', 'Headlamp']) && (await t.kit.count('.vanish-lset')) === 0,
+    [E.sites['shop.test'], kept]
+  );
+  await t.browser.close();
+
+  const t2 = await launch({ tools: ['vanish'], route: testRoute({ calls: [], queue: [] }) });
+  await t2.page.goto('http://shop.test/');
+  await t2.page.keyboard.press('Alt+Shift+KeyH');
+  await t2.wait(150);
+  await t2.ui('.vanish-file').setInputFiles(file);
+  await t2.wait(300);
+  const s2 = (t2.data('vanish') || { sites: {} }).sites;
+  const kw2 = (s2['feed.test'].words || []).find((w) => w.text === 'SPRING');
+  check(
+    '[link] Import brings the linked set back, its exception still pointing at the same word, and the set works here',
+    !!kw2 && J(s2['shop.test'].links.map((l) => [l.from, l.on, l.skip])) === J([['feed.test', true, ['w:' + kw2.id]]]) && (await t2.page.evaluate(() => getComputedStyle(document.querySelector('#cookie-bar')).display)) === 'none' && t2.pageErrors.length === 0,
+    [s2['shop.test'], kw2]
+  );
+  await t2.browser.close();
+}
+
 (async () => {
   const results = { pass: 0, fail: 0 };
   const check = (name, ok, detail) => {
@@ -977,7 +1114,7 @@ async function copying(check) {
     const fileA = await moving(check);
     if (fileA) await imported(check, fileA);
   }
-  for (const [name, part] of [['switches', switches], ['keys', keys], ['chat', chat], ['apart', apart], ['pictures', pictures], ['copy', copying]]) if (!only || only === name) await part(check);
+  for (const [name, part] of [['switches', switches], ['keys', keys], ['chat', chat], ['apart', apart], ['pictures', pictures], ['copy', copying], ['link', linking]]) if (!only || only === name) await part(check);
   console.log('\n' + results.pass + ' / ' + (results.pass + results.fail) + ' checks passed');
   process.exit(results.fail ? 1 : 0);
 })().catch((e) => {

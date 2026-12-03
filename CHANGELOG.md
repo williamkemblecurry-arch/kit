@@ -3,6 +3,14 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.38.0 (2026-12-03)
+Hide and edit's "Filters from other sites" is redesigned: each site shows its picture or letter and counts by kind, each
+filter says in plain words what it hides, whether it is on there and when it was added, and you can search every site,
+show only hidden things or words, sort, and expand or collapse all (open sites are remembered). New "Apply all to this
+site" links a whole site's filters here as one set that stays in step with that site, with one switch, a tick to leave
+any filter out here only ("12 of 14 applied", Include all), and Unlink to remove the set or keep it as copies. Export and
+Import carry linked sets too.
+
 ## 1.37.0 (2026-12-03)
 New tool, Page zoom: a small − 100% + bar at the top of each page makes all of the page's text, buttons and pictures
 smaller or bigger together, like Command − and Command =, and Kit remembers the size for each site. Its shortcuts are
