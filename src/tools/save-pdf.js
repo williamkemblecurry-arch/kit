@@ -10,6 +10,13 @@
     //   - small floating bars and pop-ups (a cookie notice, a "chat with us" bubble, a bar stuck to the top) are left
     //     out, because a printed page would show them on top of the text on every sheet (an option);
     //   - the page's colours and backgrounds are kept (an option; browsers normally drop them when printing);
+    //   - the page prints as it looks on screen: many sites have print styles of their own that hide the header, the
+    //     menus and the breadcrumbs, or print only the document shown on the page (Canvas's file pages do this).
+    //     Kit switches those styles off for the moment and pins every part of the page to how it is shown on screen;
+    //   - a document shown inside the page (a PDF in a viewer box) stays as it is on screen, at its size. It is never
+    //     hidden, because hiding it makes the browser load it again afterwards, which can download or open the file.
+    //     The browser cannot print a document like that inside a page, so in the PDF a box with the document's name
+    //     and a link takes its place;
     //   - Kit's own windows are left out.
     // When the box closes, everything is put back as it was (pictures that loaded simply stay loaded).
     //
@@ -18,6 +25,10 @@
     const PDF_LIST_MAX = 100; // saved pages remembered at most
     const PDF_SCAN_MAX = 25000; // the most page elements looked at
     const PDF_WAIT = 4000; // how long Kit waits for pictures to arrive, at most (milliseconds)
+    const PDF_RULES_MAX = 60000; // the most style rules looked at
+    // Addresses of document files (by their ending) and of downloads: a frame showing one holds a document, not a page.
+    const PDF_DOC_FILE = /\.(pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|epub|djvu?|tiff?)$/i;
+    const PDF_DOWNLOAD = /(^|\/)download(\/|$)/i;
     const PDF_CSS = [
       '.save-pdf-list{display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto;margin:4px 0 6px}',
       '.save-pdf-item{display:flex;flex-direction:column;gap:1px;padding:5px 8px;border-radius:8px;background:var(--raise);min-width:0}',
@@ -56,6 +67,7 @@
       help:
         'Press its shortcut, or "Save this page as PDF" in its part of the menu. Kit stretches out boxes that scroll on their own (and the page itself) so nothing is cut off, loads pictures that are still waiting, leaves out small floating bars and pop-ups, keeps the colours, and then opens the browser\'s Save as PDF box with the file name filled in ("Page title - date"). ' +
         'A web page cannot write a PDF file by itself, so that one box stays: check that Destination says "Save as PDF" (Chrome remembers it), press Save, and pick your Desktop folder the first time; Chrome usually opens the same folder next time. ' +
+        'The PDF is the page itself, as it looks on screen (the header, menus, breadcrumbs and title included), even on sites whose own print settings would print only an attached document. A document shown inside the page keeps its place and size; if the browser cannot print it there, a box with its name and link stands in for it. Kit never downloads or opens attached files: that is the job of "Grab all files". ' +
         'When the box closes, the page goes back to how it was. ' +
         'The pages you saved are listed under Downloads in its part of the menu (newest first, from every site), with a link to open each one again; "Clear the list" empties it. The list is only a reminder kept in Tampermonkey: the PDF files themselves are wherever you saved them.',
       keys: [{ id: 'save', label: 'Save this page as PDF', combo: { code: 'KeyF', alt: true, shift: true } }],
@@ -166,14 +178,16 @@
         // Floating bars and pop-ups: anything pinned to the window is left out, and anything that sticks while you
         // scroll goes back to its place in the page. A pinned part holding most of the page's text is the page
         // itself (some sites are built that way): it is kept, in its place.
-        function floating(undo, els, opened) {
+        // A pinned part that holds a document shown on the page (a viewer) is kept too: hiding it would make the
+        // browser load the document again.
+        function floating(undo, els, opened, docs) {
           const total = (document.body && document.body.textContent.length) || 1;
           for (const el of els) {
             if (opened.has(el)) continue;
             const pos = getComputedStyle(el).position;
             if (pos === 'sticky') undo.style(el, 'position', 'static');
             else if (pos === 'fixed') {
-              if (el.textContent.length > total * 0.4) undo.style(el, 'position', 'static');
+              if (el.textContent.length > total * 0.4 || docs.some((d) => el.contains(d.el))) undo.style(el, 'position', 'static');
               else undo.style(el, 'display', 'none');
             }
           }
@@ -216,6 +230,161 @@
           })))]);
         }
 
+        // Documents shown inside the page: frames and embedded objects of a real size, measured as they are on screen.
+        // `box` says the browser cannot print it inside the page: a PDF or other file (a plug-in, or a frame whose
+        // address or content is a document file or a download). Ordinary frames (a viewer made of web pages, a video)
+        // print as they are.
+        function embedded(els) {
+          const out = [];
+          for (const el of els) {
+            const tag = el.localName;
+            if (tag !== 'iframe' && tag !== 'frame' && tag !== 'embed' && tag !== 'object') continue;
+            if (el.parentElement && el.parentElement.closest('object')) continue; // the stand-in of another object
+            const r = el.getBoundingClientRect();
+            if (r.width < 40 || r.height < 40) continue;
+            const src = el.getAttribute(tag === 'object' ? 'data' : 'src') || '';
+            const type = (el.getAttribute('type') || '').toLowerCase();
+            let url = null;
+            try {
+              url = src ? new URL(src, location.href) : null;
+            } catch (_) {}
+            let inner = '';
+            try {
+              inner = (el.contentDocument && el.contentDocument.contentType) || ''; // only for frames of the same site
+            } catch (_) {}
+            const page = (t) => /^(text\/html|application\/xhtml|image\/svg)/.test(t);
+            let box = false;
+            if (tag === 'embed' || tag === 'object') box = !(type ? page(type) || /^image\//.test(type) : /\.(html?|svg|png|jpe?g|gif|webp)$/i.test(url ? url.pathname : ''));
+            if (url && /^https?:$/.test(url.protocol) && (PDF_DOC_FILE.test(url.pathname) || PDF_DOWNLOAD.test(url.pathname) || /[?&]download(_frd)?=/i.test(url.search))) box = true;
+            if (url && /^(blob|data):$/.test(url.protocol) && !page(inner) && !/^data:text\/html/i.test(src)) box = true;
+            if (inner && !page(inner) && !/^text\/(plain|xml)/.test(inner)) box = true;
+            out.push({ el, w: Math.round(r.width), h: Math.round(r.height), url, box });
+          }
+          return out;
+        }
+
+        // The name shown in a document's box: its own title, or the file's name from its address.
+        function docName(d) {
+          const el = d.el;
+          const own = (el.getAttribute('title') || el.getAttribute('aria-label') || '').trim();
+          if (own) return own.slice(0, 200);
+          if (d.url && /^https?:$/.test(d.url.protocol)) {
+            let last = d.url.pathname.split('/').filter(Boolean).pop() || '';
+            try {
+              last = decodeURIComponent(last);
+            } catch (_) {}
+            if (/\.\w{2,5}$/.test(last)) return last.slice(0, 200);
+          }
+          return 'Document shown on this page';
+        }
+
+        // Each document keeps its size on screen. One the browser cannot print is left exactly where it is (hiding it
+        // would make the browser load it again, and perhaps download it), made invisible in the PDF only, and a box
+        // with its name and link is laid over its place, shown in the PDF only.
+        function keepDocs(undo, docs) {
+          for (const d of docs) {
+            const el = d.el;
+            undo.style(el, 'box-sizing', 'border-box'); // the size measured includes its border
+            undo.style(el, 'width', d.w + 'px');
+            undo.style(el, 'height', d.h + 'px');
+            undo.style(el, 'max-width', '100%');
+            if (!d.box) continue;
+            el.setAttribute('data-kit-pdf-hide', '');
+            undo.add(() => el.removeAttribute('data-kit-pdf-hide'));
+            const box = document.createElement('div');
+            box.setAttribute('data-kit-pdf-box', '');
+            const set = (n, props) => {
+              for (const k in props) n.style.setProperty(k, props[k]);
+              return n;
+            };
+            // No top or left: an element placed this way sits exactly where the document begins, on top of it.
+            set(box, { display: 'none', position: 'absolute', 'z-index': '1', width: d.w + 'px', height: d.h + 'px', 'max-width': '100%', 'box-sizing': 'border-box', 'flex-direction': 'column', 'align-items': 'center', 'justify-content': 'center', gap: '8px', padding: '16px', border: '1px solid #9aa0a6', 'border-radius': '6px', background: '#f5f6f7', color: '#202124', font: '15px/1.4 sans-serif', 'text-align': 'center', overflow: 'hidden' });
+            const name = set(document.createElement('div'), { 'font-weight': '700', 'font-size': '17px', 'word-break': 'break-word' });
+            name.textContent = '\u{1F4C4} ' + docName(d);
+            box.append(name);
+            const href = d.url && /^https?:$/.test(d.url.protocol) ? d.url.href : '';
+            if (href) {
+              const a = set(document.createElement('a'), { color: '#1a55c4', 'word-break': 'break-all', 'font-size': '12.5px' });
+              a.setAttribute('href', href);
+              a.textContent = href;
+              box.append(a);
+            }
+            const note = set(document.createElement('div'), { color: '#5f6368', 'font-size': '12.5px' });
+            note.textContent = 'This document is shown here on the page; open it from its link to see or save it.';
+            box.append(note);
+            el.before(box);
+            undo.add(() => box.remove());
+          }
+        }
+
+        // The page's own print styles are switched off for the moment: every style rule (and style sheet) that
+        // depends on the kind of screen is fixed to how it applies on this screen right now, so print-only rules no
+        // longer apply and the screen's rules keep applying. Style sheets from other sites cannot be read; the pins
+        // below cover those.
+        function screenStyles(undo) {
+          const onScreen = (m) => {
+            try {
+              return window.matchMedia(m).matches;
+            } catch (_) {
+              return true;
+            }
+          };
+          const fix = (media) => {
+            const was = media.mediaText;
+            if (!was || was === 'all') return;
+            const now = onScreen(was) ? 'all' : 'not all';
+            media.mediaText = now;
+            undo.add(() => {
+              if (media.mediaText === now) media.mediaText = was;
+            });
+          };
+          let n = 0;
+          const walk = (rules) => {
+            for (const r of Array.from(rules || [])) {
+              if (++n > PDF_RULES_MAX) return;
+              if (r.media && typeof r.media.mediaText === 'string') fix(r.media); // @media and @import
+              let inner = null;
+              try {
+                inner = r.styleSheet ? r.styleSheet.cssRules : r.cssRules;
+              } catch (_) {}
+              if (inner) walk(inner);
+            }
+          };
+          for (const sheet of Array.from(document.styleSheets)) {
+            const node = sheet.ownerNode;
+            if (node && node.hasAttribute && node.hasAttribute('data-kit')) continue; // Kit's own
+            if (node && node.hasAttribute && node.hasAttribute('media')) {
+              const was = node.getAttribute('media');
+              const now = !was || onScreen(was) ? 'all' : 'not all';
+              if (now !== was) {
+                node.setAttribute('media', now);
+                undo.add(() => node.getAttribute('media') === now && node.setAttribute('media', was));
+              }
+            }
+            let rules = null;
+            try {
+              rules = sheet.cssRules;
+            } catch (_) {}
+            if (rules) walk(rules);
+          }
+        }
+
+        // Every part of the page is pinned to how it is shown on screen right now (shown or not, visible or not), so
+        // that print styles from other sites, which Kit cannot switch off, cannot hide the page or show something else.
+        // Everything is read first and written after, so the browser works out the page's look only once.
+        function pinAsShown(undo, els, skip) {
+          const seen = [];
+          for (const el of els) {
+            if (skip.has(el) || !el.isConnected) continue;
+            const cs = getComputedStyle(el);
+            seen.push([el, cs.display, cs.visibility]);
+          }
+          for (const [el, display, visibility] of seen) {
+            undo.style(el, 'display', display);
+            undo.style(el, 'visibility', visibility);
+          }
+        }
+
         async function save() {
           if (busy) return;
           busy = true;
@@ -235,15 +404,23 @@
           undoNow = putBack;
           try {
             // Kit's own windows and messages are never part of the PDF; colours are kept if the option says so.
-            const css = ctx.css('@media print{kit-ui{display:none!important}}' + (ctx.opt('colors') ? '\n@media print{*,*::before,*::after{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}}' : ''));
-            undo.add(() => css.remove());
+            // Documents in the page are measured first, as they are on screen.
             const els = pageElements();
+            const docs = embedded(els);
+            screenStyles(undo);
+            const css = ctx.css('@media print{kit-ui{display:none!important}[data-kit-pdf-box]{display:flex!important}[data-kit-pdf-hide]{visibility:hidden!important}}' + (ctx.opt('colors') ? '\n@media print{*,*::before,*::after{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}}' : ''));
+            undo.add(() => css.remove());
             const opened = stretch(undo, els);
-            if (ctx.opt('floating')) floating(undo, els, opened);
+            if (ctx.opt('floating')) floating(undo, els, opened, docs);
+            keepDocs(undo, docs);
             wakePictures();
             await runDown();
             await picturesIn();
             if (done) return; // the tool was switched off meanwhile
+            pinAsShown(undo, els, new Set(docs.filter((d) => d.box).map((d) => d.el)));
+            // The page itself has the keyboard, not a document inside it, so the browser prints the page.
+            const active = document.activeElement;
+            if (active && /^(iframe|frame|embed|object)$/.test(active.localName)) active.blur();
             note.close();
             await pause(60); // the message has gone before the page is printed
             // The browser names the PDF after the page's title: it is changed for as long as the box is open.

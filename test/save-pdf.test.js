@@ -22,10 +22,26 @@ window.print = () => {
 };
 </script></body></html>`;
 
+// A file page like Canvas's: the site's own print styles hide the header, course menu and breadcrumbs and print only
+// the document; the document is shown in a frame, next to a PDF plug-in and an ordinary viewer frame.
+const FILE_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Unit 3 notes</title>
+<style>body{margin:0;font:15px sans-serif} #header{height:50px;background:#234;color:#fff} #left-side{float:left;width:160px} #main{margin-left:170px}
+#doc_preview{height:420px} #doc_preview iframe{width:100%;height:100%;border:0}
+@media print{#header,#left-side,.crumbs,.title,.size{display:none!important} body *{visibility:hidden} #doc_preview,#doc_preview *{visibility:visible} #doc_preview{position:absolute;top:0;left:0}}</style>
+<link rel="stylesheet" media="print" href="data:text/css,%23main%7Bdisplay:none%7D">
+</head><body>
+<div id="header">Global header</div><nav id="left-side">Course menu</nav>
+<div id="main"><div class="crumbs">Course &gt; Files &gt; notes.pdf</div><h1 class="title">notes.pdf</h1><div class="size">2.1 MB</div>
+<div id="doc_preview"><iframe id="pdf" src="/files/1847132/Unit%203%20notes.pdf"></iframe></div>
+<embed id="plug" type="application/pdf" src="/files/99/download?download_frd=1" title="Reading list" width="300" height="200">
+<iframe id="viewer" src="/viewer.html" width="400" height="250"></iframe></div>
+<script>window.__prints = 0; window.print = () => { window.__prints++; };</script></body></html>`;
+
 (async () => {
   const t = await launch({
     tools: ['save-pdf'],
-    route: (url) => (url.pathname === '/pic.png' ? { body: PNG, contentType: 'image/png' } : /\.test$/.test(url.hostname) ? PAGE : null),
+    route: (url) =>
+      url.pathname === '/pic.png' ? { body: PNG, contentType: 'image/png' } : url.pathname === '/viewer.html' ? '<p>Page 1 of the viewer</p>' : url.pathname.startsWith('/files/') ? null : url.pathname === '/file' ? FILE_PAGE : /\.test$/.test(url.hostname) ? PAGE : null,
   });
   const { page, check } = t;
   const today = await page.evaluate(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
@@ -80,5 +96,52 @@ window.print = () => {
   check('with both options off the cookie bar stays and no colour rule is added; the box is still stretched', q.cookie === 'block' && !q.colors && q.hideKit && q.boxH >= q.boxFull, q);
 
   await t.wait(1300);
+
+  // 5. A page showing a document: the PDF is the page itself as it looks on screen, documents keep their place, and a
+  // document the browser cannot print gets a box with its name and link. Nothing is downloaded or opened.
+  let downloads = 0;
+  page.on('download', () => downloads++);
+  await page.goto('http://school.test/file');
+  await t.wait(300);
+  const ids = ['header', 'left-side', 'main', 'doc_preview', 'pdf', 'plug', 'viewer'];
+  const look = () => page.evaluate((ids) => {
+    const o = {};
+    for (const id of ids) { const el = document.getElementById(id); const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); o[id] = { d: cs.display, v: cs.visibility, w: Math.round(r.width), h: Math.round(r.height), style: el.getAttribute('style') }; }
+    for (const c of ['crumbs', 'title', 'size']) { const cs = getComputedStyle(document.querySelector('.' + c)); o[c] = { d: cs.display, v: cs.visibility }; }
+    o.boxes = Array.from(document.querySelectorAll('[data-kit-pdf-box]')).map((b) => ({ d: getComputedStyle(b).display, text: b.textContent, href: (b.querySelector('a') || {}).href || '', next: b.nextElementSibling && b.nextElementSibling.id, w: Math.round(b.getBoundingClientRect().width), h: Math.round(b.getBoundingClientRect().height) }));
+    o.media = document.querySelector('link').getAttribute('media');
+    return o;
+  }, ids);
+  const screen0 = await look();
+  const row3 = await t.expand('save-pdf');
+  await row3.locator('button', { hasText: 'Save this page as PDF' }).click();
+  await page.waitForFunction(() => window.__prints === 1, null, { timeout: 8000 });
+  await page.emulateMedia({ media: 'print' });
+  const printed = await look();
+  await t.shot('save-pdf-document.png');
+  await page.emulateMedia({ media: 'screen' });
+  const shown = (o) => o.d !== 'none' && o.v === 'visible';
+  check(
+    'printed, the page itself is all there as on screen: header, course menu, breadcrumbs, title and size (the site\'s own print styles do not hide them)',
+    ['header', 'left-side', 'main', 'doc_preview', 'crumbs', 'title', 'size', 'viewer'].every((k) => shown(printed[k])) && printed.media === 'not all',
+    { printed, screen0 }
+  );
+  const [b1, b2] = printed.boxes;
+  check(
+    'documents keep their place and size; the PDF frame and the PDF plug-in are hidden in print only, each with a box of its size holding its name and link',
+    printed.boxes.length === 2 && b1.d === 'flex' && b1.next === 'pdf' && /Unit 3 notes\.pdf/.test(b1.text) && b1.href === 'http://school.test/files/1847132/Unit%203%20notes.pdf' &&
+      b1.h === screen0.pdf.h && b2.next === 'plug' && /Reading list/.test(b2.text) && /download_frd=1/.test(b2.href) &&
+      printed.pdf.v === 'hidden' && printed.plug.v === 'hidden' && printed.pdf.d !== 'none' && printed.plug.d !== 'none' &&
+      shown(printed.viewer) && printed.viewer.h === screen0.viewer.h && printed.pdf.h === screen0.pdf.h,
+    { printed, screen0 }
+  );
+  await t.wait(1400);
+  const back = await look();
+  check(
+    'nothing is downloaded or opened, and afterwards the page is as it was (no boxes, the site\'s print styles back, no styles left on its parts)',
+    downloads === 0 && !t.events.some((e) => e.type === 'download' || e.type === 'tab') && back.boxes.length === 0 && back.media === 'print' &&
+      ids.every((id) => back[id].style === screen0[id].style && back[id].d === screen0[id].d),
+    { back, screen0, downloads }
+  );
   await t.done();
 })();
