@@ -24,6 +24,37 @@ const CANVAS = (course) => `<!doctype html><html><head><meta charset="utf-8"><ti
 <a href="/courses/${course}/files">Files</a>
 <a href="/handout.docx">Handout</a>
 </div>${KEYS}</body></html>`;
+// Outlook on the web, made up: an email list beside the reading pane, the open email's attachment tiles (each with
+// a "More actions" menu, built when pressed, as Outlook does), a "Download all" button and a link in the email's text.
+const TILE = (name, size, cloud) => `<div role="option"><div title="${name}">${name}</div><div>${size}</div><button aria-label="More actions" data-n="${name}"${cloud ? ' data-cloud="1"' : ''}>v</button></div>`;
+const OUTLOOK = `<!doctype html><html><head><meta charset="utf-8"><title>Mail</title></head><body>
+<div role="navigation"><div role="option" aria-label="Older email"><div title="Other mail.pdf">Other mail.pdf</div><button aria-label="More actions" data-n="Other mail.pdf">v</button></div></div>
+<div id="ReadingPaneContainerId">
+<div class="head"><span>Plans for report.pdf</span><button aria-label="Reply">Reply</button><button aria-label="More actions">...</button></div>
+<div role="listbox" aria-label="file attachments">${TILE('Q3 report.pdf', '245 KB')}${TILE('Budget 2027.xlsx', '1.2 MB')}${TILE('Shared deck.pptx', 'Shared from OneDrive', 1)}</div>
+<button>Download all</button>
+<div class="body"><p>See <a href="/docs/notes.docx">the notes</a>.</p></div>
+</div>
+<script>
+window.__dl = []; window.__zip = 0;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.textContent === 'Download all') return window.__zip++;
+  if (b.getAttribute('aria-label') !== 'More actions' || !b.dataset.n) return;
+  const menu = document.createElement('div');
+  menu.setAttribute('role', 'menu');
+  for (const w of b.dataset.cloud ? ['Preview', 'Open in browser'] : ['Preview', 'Download', 'Save to OneDrive']) {
+    const m = document.createElement('button');
+    m.setAttribute('role', 'menuitem');
+    m.textContent = w;
+    m.onclick = () => { if (w === 'Download') window.__dl.push(b.dataset.n); menu.remove(); };
+    menu.append(m);
+  }
+  setTimeout(() => document.body.append(menu), 150);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('[role=menu]').forEach((m) => m.remove()); });
+</script>${KEYS}</body></html>`;
 const json = (data, extra) => Object.assign({ contentType: 'application/json', body: typeof data === 'string' ? data : JSON.stringify(data) }, extra || {});
 const API = 'https://learn.school.test/api/v1/courses/42/';
 const asked = []; // every request the browser made: { host, path, accept }
@@ -33,6 +64,7 @@ const asked = []; // every request the browser made: { host, path, accept }
     tools: ['grab-files'],
     route: (url, request) => {
       asked.push({ host: url.hostname, path: url.pathname + url.search, accept: request.headers().accept || '' });
+      if (url.hostname === 'outlook.office.com') return url.pathname.startsWith('/mail') ? OUTLOOK : null;
       if (url.hostname === 'files.test') return url.pathname === '/class/week1.html' ? DOCS : null;
       if (url.hostname !== 'learn.school.test') return null;
       const p = url.pathname;
@@ -177,7 +209,47 @@ const asked = []; // every request the browser made: { host, path, accept }
       (await t.toasts()).length === 0 && (await txt('.grab-load')) === 'Load every file in this course',
     { status: await txt('.grab-status'), toasts: await t.toasts() });
 
-  // 7. switched off: the panel goes, and the key is the site's
+  // 7. Outlook on the web: the open email's attachments are listed (not other emails', not the header's menu)
+  await page.goto('https://outlook.office.com/mail/inbox/id/AAMk1');
+  await t.wait(200);
+  await page.keyboard.press('Alt+Shift+KeyG');
+  await t.wait(200);
+  r = await rows();
+  t.check('Outlook: the open email\'s attachments are listed first with name, type and size, then the email\'s document link',
+    JSON.stringify(r.map((x) => [x.name, x.tag, x.hint, x.on])) === JSON.stringify([
+      ['Q3 report.pdf', 'pdf', '245 KB · attachment of the open email', true], ['Budget 2027.xlsx', 'xlsx', '1.2 MB · attachment of the open email', true],
+      ['Shared deck.pptx', 'pptx', 'attachment of the open email', true], ['notes.docx', 'docx', 'the notes', true],
+    ]) && (await t.ui('.grab-outlook').isVisible()),
+    { r });
+
+  // 8. saving uses each attachment's own Outlook menu; one without Download is named, with Outlook's Download all offered
+  await tick('notes.docx');
+  const dlBefore = downloads().length;
+  await t.ui('.grab-save').click();
+  await until(async () => /^Saved/.test(await txt('.grab-progress')), 10000);
+  const ofails = await txt('.grab-fails');
+  const olState = await page.evaluate(() => ({ dl: window.__dl, menus: document.querySelectorAll('[role=menu]').length }));
+  const zipShown = await t.ui('.grab-zip').isVisible();
+  await t.ui('.grab-zip').click();
+  await t.wait(150);
+  t.check('Outlook: ticked attachments are saved through More actions, Download; a failure is said plainly and Download all is offered',
+    JSON.stringify(olState.dl) === JSON.stringify(['Q3 report.pdf', 'Budget 2027.xlsx']) && olState.menus === 0 && downloads().length === dlBefore &&
+      (await txt('.grab-progress')) === 'Saved 2 of 3 files, 1 failed.' && ofails.startsWith('Shared deck.pptx: its Outlook menu has no Download') &&
+      zipShown && !ofails.includes('null') && (await t.ui('.grab-open').count()) === 0 && (await page.evaluate(() => window.__zip)) === 1,
+    { olState, progress: await txt('.grab-progress'), ofails, zipShown });
+
+  // 9. another email opened: Look again lists its attachments
+  await page.evaluate(() => {
+    document.querySelector('[role=listbox]').replaceChildren();
+    document.querySelector('[role=listbox]').insertAdjacentHTML('beforeend', '<div role="option"><div title="Minutes.docx">Minutes.docx</div><div>12 KB</div><button aria-label="More actions" data-n="Minutes.docx">v</button></div>');
+  });
+  await t.ui('.grab-again').click();
+  await t.wait(150);
+  t.check('Outlook: Look again lists the attachments of the email that is open now',
+    JSON.stringify((await rows()).map((x) => x.name)) === JSON.stringify(['Minutes.docx', 'notes.docx']), { r: await rows() });
+  await t.shot('grab-files-outlook.png');
+
+  // 10. switched off: the panel goes, and the key is the site's
   await t.toggleTool('grab-files');
   await t.closeMenu();
   await page.evaluate(() => (window.__keys = []));

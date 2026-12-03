@@ -3,6 +3,12 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.34.0 (2026-12-03)
+Grab all files now works in Outlook on the web: it lists the attachments of the open email (name, type and size) with
+tick boxes, and saves the ticked ones through each attachment's own Download in Outlook. If one cannot be saved that
+way, it says so plainly and offers Outlook's "Download all" (one zip file) instead. After opening another email, press
+"Look again".
+
 ## 1.33.0 (2026-12-02)
 Every window and panel of Kit's (the menu, the Claude chat, Video notes, the Hide and edit bar, the tools' panels, pills
 and the command palette) has a minimize button (–). It shrinks the panel to a small widget in the top-left corner with

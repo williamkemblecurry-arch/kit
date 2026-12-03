@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.33.0
+// @version      1.34.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -243,7 +243,7 @@
       const v = typeof GM_info === 'object' && GM_info && GM_info.script ? GM_info.script.version : null;
       if (typeof v === 'string' && /^[0-9][0-9A-Za-z.+-]{0,30}$/.test(v)) return v;
     } catch (_) {}
-    return '1.33.0';
+    return '1.34.0';
   })();
   const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
   // The version of Kit that is installed (since 1.21.0): what Tampermonkey says, else the one build.js wrote in.
@@ -9782,6 +9782,8 @@
     // finds the course's files: Canvas links are turned into their download addresses, and one button asks Canvas
     // itself (with the login you already have, on the same site, never anywhere else) for every file in the course.
     // Whatever Canvas answers is treated as plain text: it is only ever shown, never run.
+    // On Outlook on the web, attachments are tiles with buttons, not links: Kit lists the attachments of the open
+    // email and saves each one by choosing Download in that attachment's own Outlook menu, as you would by hand.
 
     // File types that count as documents, and the ones the "pictures, audio and video" option adds.
     const GRAB_DOCS = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'csv', 'txt', 'rtf', 'md', 'epub', 'zip', 'key', 'pages', 'numbers', 'ipynb'];
@@ -9895,13 +9897,104 @@
       return { on, course: on ? course : '' };
     }
 
+
+    /* ---- Outlook on the web ---- */
+
+    const GRAB_OUTLOOK = /(^|\.)(outlook\.cloud\.microsoft|outlook\.office\.com|outlook\.office365\.com|outlook\.live\.com)$/i;
+    const GRAB_MORE = /^more (actions|options)\b/i; // the button beside an attachment that opens its menu
+    const GRAB_DOWN = /^download\b(?!\s+all)/i; // that menu's Download, not "Download all"
+    const GRAB_ALL = /^download all\b/i;
+    // What a button or menu entry says: its label for screen readers, its tip, or its text.
+    const grabLabel = (el) => grabTidy(el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent, 200);
+    // A file name at the start of a piece of text: "Q3 report.pdf" in "Q3 report.pdf, 245 KB". The type must hold a
+    // letter (so "1.5 MB" is not a name), and the name no character a file name cannot have.
+    function grabNameIn(s) {
+      const m = grabTidy(s, 400).match(/^(.{1,150}?\.(?=[a-z0-9]*[a-z])[a-z0-9]{1,8})(?=$|[\s,;·(])/i);
+      return m && !/[\\/:*?"<>|]/.test(m[1]) ? m[1] : '';
+    }
+    // The name shown on an attachment tile: a tip first (Outlook puts the whole name there), then the label, then
+    // the smallest pieces of text on the tile.
+    function grabTileName(el) {
+      const tries = [el.getAttribute('title')];
+      for (const t of el.querySelectorAll('[title]')) tries.push(t.getAttribute('title'));
+      tries.push(el.getAttribute('aria-label'));
+      let n = 0;
+      for (const t of el.querySelectorAll('*')) {
+        if (t.childElementCount || n++ > 40) continue;
+        tries.push(t.textContent);
+      }
+      for (const t of tries) {
+        const name = t ? grabNameIn(t) : '';
+        if (name) return name;
+      }
+      return '';
+    }
+    const grabButtons = (el) => Array.from(el.querySelectorAll('button,[role="button"]'));
+    // The part of Outlook that shows the open email (not the list of emails beside it).
+    function grabReadingPane() {
+      return (
+        document.querySelector('#ReadingPaneContainerId, [data-app-section="ReadingPane"], [aria-label="Reading Pane" i]') ||
+        document.querySelector('[role="main"]') ||
+        document.body
+      );
+    }
+    // Is this tile small and about one file? Not the email's own header, which also has a "More actions" button.
+    function grabIsTile(el, own) {
+      if ((el.textContent || '').length > 250) return false;
+      return !grabButtons(el).some((b) => (b !== own && GRAB_MORE.test(grabLabel(b))) || /^(reply|forward)/i.test(grabLabel(b)));
+    }
+    // Every attachment tile of the open email: { el, name, size }.
+    function grabOutlookTiles() {
+      const pane = grabReadingPane();
+      if (!pane) return [];
+      const tiles = [];
+      const taken = (el) => tiles.some((x) => x.el === el || x.el.contains(el) || el.contains(x.el));
+      // Each "More actions" button, and the smallest box around it that names a file.
+      for (const b of grabButtons(pane)) {
+        if (!GRAB_MORE.test(grabLabel(b))) continue;
+        let el = b.parentElement;
+        for (let i = 0; el && el !== pane && i < 6; i++, el = el.parentElement) {
+          if (!grabIsTile(el, b)) break;
+          const name = grabTileName(el);
+          if (name) {
+            if (!taken(el)) tiles.push({ el, name });
+            break;
+          }
+        }
+      }
+      // Tiles whose button only appears on hover: the entries of a list labelled as attachments.
+      for (const box of pane.querySelectorAll('[aria-label*="attachment" i]')) {
+        for (const el of box.querySelectorAll('[role="option"], [role="listitem"]')) {
+          const name = grabIsTile(el, null) ? grabTileName(el) : '';
+          if (name && !taken(el)) tiles.push({ el, name });
+        }
+      }
+      for (const x of tiles) {
+        // The size, from the label or one of the tile's pieces of text ("245 KB").
+        const bits = [x.el.getAttribute('aria-label') || ''];
+        for (const t of x.el.querySelectorAll('*')) if (!t.childElementCount) bits.push(t.textContent);
+        const m = bits.join(' · ').match(/\b\d+(?:[.,]\d+)?\s?(?:bytes|KB|MB|GB)\b/i);
+        x.size = m ? m[0] : '';
+      }
+      return tiles;
+    }
+    // Press one of Outlook's own buttons: the pointer comes over it, then a click, as a person's click would.
+    function grabPress(el) {
+      const o = { bubbles: true, cancelable: true, composed: true };
+      el.dispatchEvent(new (typeof PointerEvent === 'function' ? PointerEvent : MouseEvent)('pointerover', o));
+      el.dispatchEvent(new MouseEvent('mouseover', o));
+      el.click();
+    }
+    const grabSeen = (el) => !!el && el.isConnected && el.getClientRects().length > 0;
+
     let live = null; // the running tool's handles, for the menu's button
 
     function run(ctx) {
       const { h, icon, I } = ctx.ui;
       const ui = { panel: null };
-      let items = []; // { key, url, name, ext, hint, from: 'page' | 'course', checked }
+      let items = []; // { key, url, name, ext, hint, from: 'page' | 'course' | 'outlook', checked, tile }
       let canvas = { on: false, course: '' };
+      const outlook = GRAB_OUTLOOK.test(location.hostname);
       let saving = null; // { stop } while files are being saved
       let loading = null; // an AbortController while Canvas is being asked
       let alive = true;
@@ -9914,6 +10007,15 @@
         const media = !!ctx.opt('media');
         const out = [];
         const seen = new Set();
+        // On Outlook: the attachments of the open email come first. Kit keeps the tile itself, to find its menu later.
+        if (outlook) {
+          for (const tile of grabOutlookTiles()) {
+            let key = 'outlook:' + tile.name;
+            for (let n = 2; seen.has(key); n++) key = 'outlook:' + tile.name + ':' + n;
+            seen.add(key);
+            out.push({ key, url: '', name: tile.name, ext: grabExt(tile.name), hint: (tile.size ? tile.size + ' · ' : '') + 'attachment of the open email', from: 'outlook', tile: tile.el });
+          }
+        }
         for (const a of document.querySelectorAll('a[href]')) {
           let u;
           try {
@@ -10091,6 +10193,50 @@
 
       /* ---- saving ---- */
 
+      // Wait (up to ms) for fn to give something.
+      async function waitFor(fn, ms) {
+        for (let t = 0; t <= ms && alive; t += 100) {
+          const v = fn();
+          if (v) return v;
+          await pause(100);
+        }
+        return null;
+      }
+      // Save one Outlook attachment through its own menu: "More actions", then "Download". The browser then saves
+      // what Outlook hands it. Gives { ok } or { ok: false, why } in plain words.
+      async function saveAttachment(item) {
+        let tile = item.tile;
+        if (!tile || !tile.isConnected) {
+          const again = grabOutlookTiles().find((x) => x.name === item.name);
+          tile = again ? (item.tile = again.el) : null;
+        }
+        if (!tile) return { ok: false, why: 'it is no longer on the page (was another email opened?)' };
+        const own = () => grabButtons(tile).find((b) => GRAB_DOWN.test(grabLabel(b)));
+        if (own()) {
+          grabPress(own());
+          return { ok: true };
+        }
+        const findMore = () => grabButtons(tile).find((b) => GRAB_MORE.test(grabLabel(b)));
+        let more = findMore();
+        if (!more) {
+          grabPress(tile); // some buttons only appear while the pointer is over the tile
+          more = await waitFor(findMore, 600);
+        }
+        if (!more) return { ok: false, why: 'Outlook shows no menu for this attachment' };
+        grabPress(more);
+        const menuItem = () =>
+          Array.from(document.querySelectorAll('[role="menuitem"]')).find((m) => grabSeen(m) && GRAB_DOWN.test(grabLabel(m)));
+        const down = await waitFor(menuItem, 2500);
+        if (down) {
+          grabPress(down);
+          return { ok: true };
+        }
+        // The menu has no Download: close it again, as Esc would.
+        const at = document.activeElement || document.body;
+        at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+        return { ok: false, why: 'its Outlook menu has no Download (it may be a shared cloud file, or a type Outlook blocks)' };
+      }
+
       async function save() {
         const list = items.filter((x) => x.checked);
         if (saving || !list.length) return;
@@ -10103,6 +10249,15 @@
         for (let i = 0; i < list.length; i++) {
           if (job.stop || !alive) break;
           ui.progress.textContent = 'Saving ' + (i + 1) + ' of ' + list.length + '…';
+          if (list[i].from === 'outlook') {
+            const r = await saveAttachment(list[i]);
+            if (!alive) return;
+            tried++;
+            if (r.ok) done++;
+            else failed.push({ item: list[i], why: r.why });
+            if (i < list.length - 1 && !job.stop) await pause(GRAB_GAP);
+            continue;
+          }
           const r = await ctx.download(list[i].url, grabFileName(list[i]));
           if (!alive) return;
           tried++;
@@ -10115,15 +10270,31 @@
         const files = (n) => n + (n === 1 ? ' file' : ' files');
         ui.progress.textContent = (job.stop ? 'Stopped. ' : '') + 'Saved ' + done + ' of ' + files(list.length) + (failed.length ? ', ' + failed.length + ' failed.' : '.') + (job.stop && tried < list.length ? ' ' + (list.length - tried) + ' not tried.' : '');
         if (failed.length) {
-          ui.fails.append(
+          const links = failed.filter((f) => f.item.url);
+          // Outlook's own "Download all" saves every attachment of the email in one zip file.
+          const all = failed.length > links.length ? grabButtons(grabReadingPane()).find((b) => GRAB_ALL.test(grabLabel(b))) : null;
+          const parts = [
             ...failed.map((f) => h('div', { class: 'grab-fail' }, h('b', { text: f.item.name }), ': ' + f.why)),
-            h('button', {
-              class: 'b grab-open',
-              type: 'button',
-              text: 'Open the ones that failed in tabs',
-              onclick: () => failed.forEach((f) => ctx.openTab(f.item.url)),
-            })
-          );
+            links.length
+              ? h('button', {
+                  class: 'b grab-open',
+                  type: 'button',
+                  text: 'Open the ones that failed in tabs',
+                  onclick: () => links.forEach((f) => ctx.openTab(f.item.url)),
+                })
+              : null,
+            all
+              ? h('button', {
+                  class: 'b grab-zip',
+                  type: 'button',
+                  text: 'Use Outlook\'s Download all instead (one zip file)',
+                  onclick: () => (all.isConnected ? grabPress(all) : ctx.toast('Outlook\'s Download all button is gone. Open the email again.')),
+                })
+              : null,
+          ];
+          ui.fails.append(...parts.filter(Boolean));
+        } else if (list.some((x) => x.from === 'outlook')) {
+          ui.fails.append(h('div', { class: 'mute', text: 'Outlook was asked for each attachment; your browser saves them where it saves downloads.' }));
         }
         draw();
       }
@@ -10148,6 +10319,12 @@
         ui.status = h('div', { class: 'grab-status' });
         ui.load = h('button', { class: 'b grab-load', type: 'button', text: 'Load every file in this course', onclick: loadCourse });
         ui.canvas = h('div', { class: 'grab-canvas', hidden: true }, h('div', { class: 'note', text: 'This is a Canvas course. Kit can ask Canvas for every file in it, with the login you already have.' }), ui.load, ui.status);
+        ui.outlook = h(
+          'div',
+          { class: 'grab-canvas grab-outlook', hidden: true },
+          h('div', { class: 'note', text: 'This is Outlook. The attachments of the open email are listed first; Kit saves each one with Download in its Outlook menu.' }),
+          h('button', { class: 'b grab-again', type: 'button', text: 'Look again (after opening another email)', onclick: () => (refresh(), draw()) })
+        );
         ui.all = h('input', { type: 'checkbox', class: 'grab-all', onchange: () => tickAll(ui.all.checked) });
         ui.ticked = h('span', { class: 'grab-count' });
         ui.media = h('input', { type: 'checkbox', class: 'grab-media', onchange: () => setMedia(ui.media.checked) });
@@ -10164,6 +10341,7 @@
             'div',
             { class: 'grab-body' },
             ui.canvas,
+            ui.outlook,
             h('div', { class: 'grab-bar' }, h('label', {}, ui.all, 'Select all'), ui.ticked),
             ui.list
           ),
@@ -10191,7 +10369,7 @@
         });
         return h(
           'label',
-          { class: 'grab-row', 'data-key': x.key, title: x.url },
+          { class: 'grab-row', 'data-key': x.key, title: x.url || 'Attachment of the open email' },
           box,
           h('span', { class: 'grab-what' }, h('span', { class: 'grab-name', text: x.name }), x.hint ? h('span', { class: 'grab-hint', text: x.hint }) : null),
           h('span', { class: 'tag', text: x.ext || 'file' })
@@ -10210,13 +10388,14 @@
       function draw() {
         if (!ui.panel) return;
         ui.canvas.hidden = !canvas.course;
+        ui.outlook.hidden = !outlook;
         ui.load.disabled = !!loading;
         ui.load.textContent = loading ? 'Loading the course files…' : 'Load every file in this course';
         ui.media.checked = !!ctx.opt('media');
         ui.list.replaceChildren(
           ...(items.length
             ? items.map(row)
-            : [h('div', { class: 'grab-empty', text: 'No document links on this page.' + (ctx.opt('media') ? '' : ' Pictures, audio and video are left out unless you include them below.') })])
+            : [h('div', { class: 'grab-empty', text: (outlook ? 'No attachments in the open email, and no document links. Open an email with attachments, then press Look again.' : 'No document links on this page.') + (ctx.opt('media') ? '' : ' Pictures, audio and video are left out unless you include them below.') })])
         );
         ui.save.hidden = !!saving;
         ui.stop.hidden = !saving;
@@ -10267,8 +10446,8 @@
     Kit.tool({
       id: 'grab-files',
       name: 'Grab all files',
-      blurb: 'Lists every document linked on the page and saves the ones you tick. On Canvas it can find every file in a course.',
-      help: 'Press its shortcut, or use "Find files on this page" here, to open a list of every document the page links to (PDFs, Word, slides, spreadsheets and similar), each with a tick box, its name and its type. Untick what you do not want and press Save; the files are saved one after the other, with a progress line and a Stop button, and any that could not be saved are listed with the reason and a button to open them in tabs instead. Pictures, audio and video are left out unless you include them with the option or the tick box at the bottom of the list. On a Canvas course page the list also has Canvas\'s file links, saved from their download address, and a button "Load every file in this course", which asks Canvas for the files in the course modules using the login you already have; Kit only asks the Canvas site you are on, and nothing is sent anywhere else.',
+      blurb: 'Lists every document linked on the page and saves the ones you tick. On Canvas it can find every file in a course, and on Outlook the attachments of the open email.',
+      help: 'Press its shortcut, or use "Find files on this page" here, to open a list of every document the page links to (PDFs, Word, slides, spreadsheets and similar), each with a tick box, its name and its type. Untick what you do not want and press Save; the files are saved one after the other, with a progress line and a Stop button, and any that could not be saved are listed with the reason and a button to open them in tabs instead. Pictures, audio and video are left out unless you include them with the option or the tick box at the bottom of the list. On a Canvas course page the list also has Canvas\'s file links, saved from their download address, and a button "Load every file in this course", which asks Canvas for the files in the course modules using the login you already have; Kit only asks the Canvas site you are on, and nothing is sent anywhere else. On Outlook on the web the list starts with the attachments of the email that is open (name, type and size); Kit saves each ticked one by choosing Download in that attachment\'s own Outlook menu, and says plainly when one cannot be saved that way, offering Outlook\'s Download all (one zip file) instead. After opening another email, press Look again.',
       keys: [{ id: 'open', label: 'Open or close the file list', combo: { code: 'KeyG', alt: true, shift: true } }],
       options: [{ id: 'media', label: 'Include pictures, audio and video', type: 'toggle', default: false }],
       actions: [
