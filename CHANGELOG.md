@@ -3,6 +3,12 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.40.0 (2026-12-03)
+Every Claude Code request now has a short ID, and Claude Code writes down when it finished each one and how many lines
+it changed; Kit uses that to show how long each request really took, adjusts new estimates by how far off past ones were,
+and tells the Claude chat so its own estimates get better. The Claude tool's part of the menu lists your last 20 requests
+(sent, finished, arrived, size, or "not finished") with a Clear history button.
+
 ## 1.39.0 (2026-12-03)
 New tool, Save page as PDF (Control+Shift+F on a Mac, Alt+Shift+F elsewhere): it stretches out boxes that scroll, loads
 waiting pictures, leaves out floating bars and pop-ups, keeps colours, and opens the browser's Save as PDF box with the

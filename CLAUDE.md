@@ -30,7 +30,11 @@ not a programmer. He installs Kit from `kit.user.js` in this repository, and Tam
 2. `node build.js`, then copy `dist/kit.user.js` over `kit.user.js`.
 3. Commit source and `kit.user.js` together and push to `main`. If pushing to `main` is refused, push a branch, open a
    pull request, and tell the owner that merging it is the one click that releases the change.
-4. Add a section at the top of `CHANGELOG.md` (`## <version> (<date>)`, one or two plain sentences for the owner) in the
+4. If the request carries a "Kit request ID", add `// @kit-done <ID> <finish time> <lines changed>` to the header in
+   `src/00-header.txt`, just above `// ==/UserScript==` (UTC, like `2026-12-03T14:05Z`; lines changed = insertions plus
+   deletions from `git diff --shortstat`, not counting `kit.user.js`). Keep only the 20 newest such lines. Kit reads
+   them as data to time requests (see "how long a Claude Code request takes" in `src/20-assistant.js`).
+5. Add a section at the top of `CHANGELOG.md` (`## <version> (<date>)`, one or two plain sentences for the owner) in the
    same commit. Kit's update message links to it as "What's new".
-5. After pushing, the "Check Kit" workflow on GitHub builds and quick-tests the upload. If it fails, fix it at once.
-6. Tell the owner, in plain words, what changed and that Kit's update message or Tampermonkey's update check will bring it.
+6. After pushing, the "Check Kit" workflow on GitHub builds and quick-tests the upload. If it fails, fix it at once.
+7. Tell the owner, in plain words, what changed and that Kit's update message or Tampermonkey's update check will bring it.

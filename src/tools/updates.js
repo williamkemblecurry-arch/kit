@@ -3,7 +3,10 @@
        the first few thousand characters of the published script (the same address Tampermonkey updates from), picks
        out the one line "// @version 1.2.3", and compares that number with the installed one.
        Nothing in the answer is ever run, and nothing of it is kept but the version number, rebuilt from its digits.
-       The check is shared by every open tab through the tool's saved value, so ten tabs still make one request. */
+       The check is shared by every open tab through the tool's saved value, so ten tabs still make one request.
+       Since 1.40.0 it also picks out the "// @kit-done <ID> <finish time> <lines changed>" lines of that header (with
+       kitDoneLines in 20-assistant.js, which keeps only the ID, the time and the number, rebuilt from their digits)
+       and hands them to the Claude chat's timing of requests sent to Claude Code (asstCodeFinished). Data only. */
     const UPD_HEADER_URL = 'https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js'; // as @updateURL in src/00-header.txt
     const UPD_READ = 4096; // characters of the answer that are looked at, at most
     const UPD_LATER = 6 * 3600 * 1000; // "Later" hides the message for this long
@@ -48,7 +51,7 @@
         'the same button sits at the top of the menu until the new version is installed. Update opens Tampermonkey\'s own install page; Later hides the message for 6 hours. ' +
         'The first time, Tampermonkey may ask once whether Kit may reach raw.githubusercontent.com: allow it. ' +
         'To have updates install without that page, switch on "Automatic installation" in Tampermonkey\'s settings. ' +
-        'Only the version number is read from the answer; nothing in it is run.',
+        'Only the version number, and the lines that say which requests to Claude Code are finished (for the Claude chat\'s time estimates), are read from the answer; nothing in it is run.',
       options: [
         {
           id: 'every',
@@ -161,6 +164,10 @@
                 busy = false;
                 const v = r && (r.status === 200 || r.status === 206) ? updFind(r.responseText) : null;
                 if (!v) return failed();
+                // Which requests sent to Claude Code are finished (read as plain data, never run).
+                try {
+                  asstCodeFinished(kitDoneLines(String(r.responseText || '').slice(0, UPD_READ)));
+                } catch (_) {}
                 save((x) => {
                   x.latest = v;
                 });

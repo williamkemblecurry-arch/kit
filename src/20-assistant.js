@@ -90,7 +90,7 @@
     id: 'claude',
     name: 'Claude',
     blurb: 'Chat with Claude about this page and your tools. It can make new tools for you.',
-    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Every window and panel has a minimize button (–) that makes it a small widget at the top left; Restore there, or its shortcut, brings it back. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. Several chats can be open at once in tabs along the top: + starts a new one, × closes a tab (the chat stays saved), and a reply keeps arriving in a tab that is not in front, which shows a dot until you look. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Once pressed, that card is marked as sent with the date and time (also after a reload and in Chats), and its button becomes Send again in case Claude Code did not open; a new card asking for something already sent says when it was sent. Next to that button each card estimates how long the change takes to reach you: Claude\'s guess for the work, plus up to your "Check for a new version" interval (Update notice) for the update check. Kit notes when the next version arrives after you send a request, and the last 20 of those correct later estimates (the card says how many it is based on); a card whose change has arrived says how long it took, and Chats shows the same for each chat. By default, asking for a new tool or a change to a tool also gives such a Claude Code card, so the tool is built into Kit itself; tick "Make tools here instead of Claude Code" under the message box (it is remembered) to have Claude write the tool right here as one of your own tools instead. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived. To show Claude a file, drag it onto the chat or press the paperclip: PDFs, pictures (PNG, JPG, GIF, WebP) and plain text files go with your next message (only their names are kept in the saved chat). With the Claude app, add files in the app instead. Under the message box, two small lists choose the model and the effort for the chat in front: effort is how much Claude thinks before answering (low is faster and cheaper, high is slower and more careful). Each tab keeps its own choice, and the choice of the chat in front is also this tool\'s Model and Effort options (changing those changes the chat in front, and a new tab starts with them). With the Claude app the two lists are hidden, since the app chooses for itself.',
+    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Every window and panel has a minimize button (–) that makes it a small widget at the top left; Restore there, or its shortcut, brings it back. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. Several chats can be open at once in tabs along the top: + starts a new one, × closes a tab (the chat stays saved), and a reply keeps arriving in a tab that is not in front, which shows a dot until you look. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Once pressed, that card is marked as sent with the date and time (also after a reload and in Chats), and its button becomes Send again in case Claude Code did not open; a new card asking for something already sent says when it was sent. Next to that button each card estimates how long the change takes to reach you: Claude\'s guess for the work, plus up to your "Check for a new version" interval (Update notice) for the update check. Each request carries a short ID (such as k7f3a), and Claude Code writes the ID with the time it finished and how many lines it changed into Kit\'s header; Kit reads those lines as plain data (the Update notice sees them first, then Kit notes when the new version first runs here). The last 20 requests correct later estimates by how far off past ones were on average (the card says how many it is based on), and go to Claude with every message so its own estimates improve; a request with no sign of being finished 48 hours later is marked not finished. A card whose change has arrived says how long it took, Chats shows the same for each chat, and this tool\'s part of the menu lists every request with its estimate, sent, finished and arrival times and size, with Clear history. By default, asking for a new tool or a change to a tool also gives such a Claude Code card, so the tool is built into Kit itself; tick "Make tools here instead of Claude Code" under the message box (it is remembered) to have Claude write the tool right here as one of your own tools instead. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived. To show Claude a file, drag it onto the chat or press the paperclip: PDFs, pictures (PNG, JPG, GIF, WebP) and plain text files go with your next message (only their names are kept in the saved chat). With the Claude app, add files in the app instead. Under the message box, two small lists choose the model and the effort for the chat in front: effort is how much Claude thinks before answering (low is faster and cheaper, high is slower and more careful). Each tab keeps its own choice, and the choice of the chat in front is also this tool\'s Model and Effort options (changing those changes the chat in front, and a new tab starts with them). With the Claude app the two lists are hidden, since the app chooses for itself.',
     keys: [{ id: 'open', label: 'Open or close the chat', combo: { code: 'KeyM', alt: true, shift: true } }],
     options: [
       { id: 'model', label: 'Model', type: 'select', default: ASST_MODELS[0][0], choices: ASST_MODELS },
@@ -120,6 +120,8 @@
       // Code" card, so the tool is built into Kit itself. On: Claude writes the tool here, as one of your own tools.
       { id: 'selfmake', label: 'Make tools here instead of Claude Code', type: 'toggle', default: false },
     ],
+    // The requests sent to Claude Code and how long each took, with Clear history (see "how long a Claude Code request takes").
+    panel: (ctx) => asstTimesPanel(ctx),
     actions: [
       { id: 'open', label: 'Open the chat', run: () => asstOpen() },
       { id: 'windows', label: 'Put Kit\'s windows back where they started', run: () => winResetAll() },
@@ -924,6 +926,7 @@
           ]),
       'Claude Code request (a change to Kit itself, which they send to Claude Code with one click): <kit-code-request><summary>one sentence</summary><request>what to build or change, complete enough for a programmer who sees only this</request><estimate>20-40</estimate></kit-code-request>',
       '<estimate> is optional: the minutes Claude Code will likely need, low and high, by the size of the work (about 10-20 for a small change, 20-40 for a new small tool or a change across a few parts, 40-90 for a large tool or a change across much of Kit).',
+      ...asstTimesManual(),
       asstVanish()
         ? 'Hide something here: <kit-hide><selector>CSS selector</selector><summary>what it hides</summary></kit-hide>\nHide anything mentioning a word: <kit-word><word>word or phrase</word><summary>what it hides</summary></kit-word>\nPrefer these over a new tool when the request is only about hiding.'
         : 'Hiding rules are not available here (no hiding tool is installed), so when asked to hide something, ' + (asstSelfMake() ? 'write a new tool that hides it instead.' : 'write a Claude Code request for a tool that hides it.'),
@@ -1773,6 +1776,14 @@
     '.asst-self{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--mute);cursor:pointer;user-select:none}',
     '.asst-self input{margin:0;accent-color:var(--acc);cursor:pointer}',
     '.asst-est{font-size:11.5px;text-align:right}',
+    '.asst-hist{display:flex;flex-direction:column;gap:6px;margin-top:6px}',
+    '.asst-hist-title{font-weight:600;font-size:12.5px}',
+    '.asst-hist-row{padding:6px 8px;border-radius:8px;background:var(--raise);font-size:12px;display:flex;flex-direction:column;gap:2px}',
+    '.asst-hist-id{font-size:11px;color:var(--mute)}',
+    '.asst-hist-what{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.asst-hist-facts{font-size:11.5px}',
+    '.asst-hist-row.ok .asst-hist-state{color:var(--acc)}',
+    '.asst-hist-row.nf .asst-hist-state{color:var(--warn)}',
     '.asst-picks[hidden]{display:none}',
     '.pickr.asst-pick{padding:1px 2px;font-size:11px;color:var(--mute);max-width:110px}',
     '.pickr.asst-pick:hover,.pickr.asst-pick:focus-visible{color:var(--fg)}',
@@ -2811,9 +2822,9 @@
       const k = last.k.slice(0, 300);
       const got = times.done.find((e) => e.k === k);
       const wait = times.wait.find((e) => e.k === k);
-      const text = got
-        ? 'Claude Code request sent ' + asstWhen(last.at) + '. Arrived with Kit ' + got.gv + ', ' + asstMins(Math.max(1, Math.round(got.took / 60000))) + ' later'
-        : 'Claude Code request sent ' + asstWhen(last.at) + '. ' + (wait ? asstEstWords({ lo: wait.lo, hi: wait.hi }, wait.u, times) : 'Not timed (sent before Kit 1.39.0)');
+      const text =
+        'Claude Code request sent ' + asstWhen(last.at) + '. ' +
+        (got ? asstTimeState(got) : wait ? (wait.fin ? asstTimeState(wait) : asstEstWords({ lo: wait.lo, hi: wait.hi }, wait.u, times)) : 'Not timed (sent before Kit 1.39.0, or its history was cleared)');
       return h('span', { class: 'asst-chat-when asst-chat-code', text });
     };
     const rows = list.map((c) =>
@@ -3357,10 +3368,13 @@
   // The address that opens Claude Code with the request written in. The request is cut until it fits.
   function asstCodeLink(request, summary) {
     const tail = '&repositories=' + encodeURIComponent(asstRepo()).replace(/%2F/gi, '/');
+    // The request's ID, and the line that tells Kit when it was finished (see "how long a Claude Code request takes").
+    const id = asstCodeId(request);
+    const done = 'In the release commit, add the line "// @kit-done ' + id + ' <finish time> <lines changed>" to the header in src/00-header.txt, just above "// ==/UserScript==": the finish time in UTC (like 2026-12-03T14:05Z), and lines changed as insertions plus deletions from git diff --shortstat, not counting kit.user.js. Keep only the 20 newest @kit-done lines.';
     let req = request;
     let link = '';
     for (let i = 0; i < 60; i++) {
-      const text = req + (req.length < request.length ? ' (cut short)' : '') + '\n\n' + (summary ? 'Summary: ' + summary + '\n\n' : '') + 'Kit version: ' + KIT_VERSION + '\n\nFollow CLAUDE.md, test, then release.';
+      const text = req + (req.length < request.length ? ' (cut short)' : '') + '\n\n' + (summary ? 'Summary: ' + summary + '\n\n' : '') + 'Kit version: ' + KIT_VERSION + '\nKit request ID: ' + id + '\n\nFollow CLAUDE.md, test, then release. ' + done;
       link = ASST_CODE_LINK + encodeURIComponent(text) + tail;
       if (link.length <= ASST_CODE_MAX || req.length <= 40) break;
       req = asstWell(req.slice(0, Math.floor(req.length * 0.85)));
@@ -3429,28 +3443,87 @@
     }
     setTimeout(() => asstRedraw(item), 0); // after the browser has followed the link
   }
-  /* ---- how long a Claude Code request takes to reach you (since 1.39.0) ----
+  /* ---- how long a Claude Code request takes to reach you (since 1.39.0; request IDs and finish times since 1.40.0) ----
      Each card shows an estimate next to its button: the work, from Claude's <estimate> (minutes, low and high; a
      guess from the request's length when it gave none), plus the wait for the update check (the Update notice's
      "Check for a new version", or Tampermonkey's own check when that is off or set to Never).
-     Pressing the button writes the request into kit:codetimes under "wait": { k, at, v, lo, hi, u } (its words cut
-     short, when it was sent, Kit's version then, the estimate shown before any adjustment, and the update
-     interval in minutes). The first time a page opens with a newer Kit, every waiting request has arrived: it moves
-     to "done" with how long it took. The last 20 of those adjust the estimate: the work each really took (its time
-     less half the update interval, the average wait) against Claude's estimate; the middle one of those ratios
-     scales new estimates. Nothing here is sent anywhere. */
+     Every request has a short ID worked out from its words ("k7f3a"). It is written into the request text, which asks
+     Claude Code to add a line "// @kit-done k7f3a 2026-12-03T14:05Z 240" to Kit's header when it releases: the ID,
+     when it finished (UTC) and how many lines it changed. Those lines are only ever read as data: the ID, the time and
+     the number are picked out with a strict pattern and rebuilt from their digits; nothing in them is run.
+     - The Update notice reads them in the published copy (asstCodeFinished): the request is finished, not yet here.
+     - When a page opens, Kit reads them in its own installed header (GM_info.scriptMetaStr): a waiting request whose
+       ID is there has arrived (asstTimeArrivals). When the script manager does not show the header, or the header has
+       no such lines, the version decides as in 1.39.0: a newer Kit brings every request sent before it.
+     kit:codetimes holds "wait" (sent, not here yet) and "done" (the history, the last 20). One record:
+     { id, k, s, at, v, lo, hi, u, fin, size, arr, gv }: the ID, the request's words cut short, its summary, when it was
+     sent, Kit's version then, the estimate shown before any adjustment, the update interval in minutes, when Claude
+     Code finished, lines changed, when Kit first ran with it, and that Kit's version. A request with no sign of being
+     finished 48 hours after it was sent moves to the history as "not finished" (and is marked arrived if it turns up).
+     The history adjusts new estimates (the average of real work over estimated work), is listed in the Claude tool's
+     part of the menu (with Clear history) and goes into the manual sent to the chat, so Claude estimates better.
+     Nothing here is sent anywhere else. */
   const ASST_TIMES_STORE = 'kit:codetimes';
   const ASST_TIMES_MAX = 20;
-  const ASST_TIMES_LONGEST = 48 * 3600 * 1000; // longer than this is not counted: the request probably never went
+  const ASST_TIMES_LONGEST = 48 * 3600 * 1000; // no sign of it by then: "not finished"
+  const ASST_TIMES_KEEP = 7 * 24 * 3600 * 1000; // finished, but still not installed after a week: into the history
+  const ASST_TIMES_SKEW = 5 * 60 * 1000; // a finish time may be this much before the sending (clocks differ)
+  const ASST_ID_RE = /^k[0-9a-z]{4,8}$/;
   const asstTimesKey = (request) => asstSentKey(request).slice(0, 300);
   const asstMin = (n) => (typeof n === 'number' && n >= 0 && n <= 6000 ? Math.round(n) : -1);
+  const asstVer = (v) => typeof v === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v);
+  // A request's ID: "k" and four letters or digits, worked out from its words, so the same request keeps its ID.
+  function asstCodeId(request) {
+    const k = asstTimesKey(request);
+    let x = 0x811c9dc5;
+    for (let i = 0; i < k.length; i++) x = Math.imul(x ^ k.charCodeAt(i), 0x01000193) >>> 0;
+    return 'k' + (x % 1679616).toString(36).padStart(4, '0');
+  }
+  // The "// @kit-done ID finish-time lines" lines of a script header, as data: [{ id, fin, size }] (size -1 when not
+  // given), at most 50. Only whole lines of exactly that shape count, and only before "==/UserScript==".
+  function kitDoneLines(text) {
+    let head = String(text || '').slice(0, 20000);
+    const end = head.indexOf('==/UserScript==');
+    if (end >= 0) head = head.slice(0, end);
+    const re = /^\/\/ @kit-done[ \t]+(k[0-9a-z]{4,8})[ \t]+(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?Z(?:[ \t]+(\d{1,7}))?[ \t]*\r?$/gm;
+    const out = [];
+    let m;
+    while ((m = re.exec(head)) && out.length < 50) {
+      const n = m.slice(2, 8).map((x) => Number(x || 0));
+      const fin = Date.UTC(n[0], n[1] - 1, n[2], n[3], n[4], n[5]);
+      if (!asstNum(fin) || n[1] > 12 || n[2] > 31 || n[3] > 23 || n[4] > 59 || n[5] > 59) continue;
+      out.push({ id: String(m[1]), fin, size: m[8] ? Number(m[8]) : -1 });
+    }
+    return out;
+  }
   function asstTimes() {
     const raw = readJson(ASST_TIMES_STORE, null);
     const out = { wait: [], done: [] };
     if (!raw || typeof raw !== 'object') return out;
-    const ok = (e) => e && typeof e === 'object' && typeof e.k === 'string' && e.k.length <= 300 && asstNum(e.at) && asstMin(e.lo) > 0 && asstMin(e.hi) >= e.lo && asstMin(e.u) >= 0;
-    for (const e of Array.isArray(raw.wait) ? raw.wait : []) if (ok(e) && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(e.v)) out.wait.push({ k: e.k, at: e.at, v: e.v, lo: e.lo, hi: e.hi, u: e.u });
-    for (const e of Array.isArray(raw.done) ? raw.done : []) if (ok(e) && asstNum(e.took) && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(e.gv)) out.done.push({ k: e.k, at: e.at, took: e.took, lo: e.lo, hi: e.hi, u: e.u, gv: e.gv });
+    // One record, rebuilt from what checks out. Records from 1.39.0 had "took" instead of "arr".
+    const clean = (e) => {
+      if (!e || typeof e !== 'object' || typeof e.k !== 'string' || e.k.length > 300 || !asstNum(e.at) || !(asstMin(e.lo) > 0) || !(asstMin(e.hi) >= e.lo) || !(asstMin(e.u) >= 0)) return null;
+      const r = { k: e.k, at: e.at, lo: e.lo, hi: e.hi, u: e.u };
+      if (typeof e.id === 'string' && ASST_ID_RE.test(e.id)) r.id = e.id;
+      if (typeof e.s === 'string' && e.s) r.s = e.s.slice(0, 120);
+      if (asstVer(e.v)) r.v = e.v;
+      if (asstNum(e.fin)) r.fin = e.fin;
+      if (Number.isInteger(e.size) && e.size >= 0 && e.size < 1e7) r.size = e.size;
+      const arr = asstNum(e.arr) || (asstNum(e.took) ? e.at + e.took : 0);
+      if (arr && asstVer(e.gv)) {
+        r.arr = arr;
+        r.gv = e.gv;
+      }
+      return r;
+    };
+    for (const e of Array.isArray(raw.wait) ? raw.wait : []) {
+      const r = clean(e);
+      if (r && r.v && !r.arr) out.wait.push(r);
+    }
+    for (const e of Array.isArray(raw.done) ? raw.done : []) {
+      const r = clean(e);
+      if (r) out.done.push(r);
+    }
     out.wait = out.wait.slice(-ASST_TIMES_MAX);
     out.done = out.done.slice(-ASST_TIMES_MAX);
     return out;
@@ -3484,15 +3557,26 @@
     const n = String(item.request || '').length;
     return n < 600 ? { lo: 10, hi: 20 } : n < 2000 ? { lo: 20, hi: 40 } : { lo: 30, hi: 60 };
   }
-  // How far past estimates were off: the middle ratio of real work to estimated work, and how many it rests on.
+  // The minutes of work one request really took: sent to finished when Claude Code wrote the finish time, else
+  // sent to arrived less half the update interval (the average wait). -1 when it cannot be told.
+  function asstWorkMin(d) {
+    if (d.fin && d.fin >= d.at - ASST_TIMES_SKEW) return Math.max(1, (d.fin - d.at) / 60000);
+    if (d.arr && d.arr - d.at <= ASST_TIMES_LONGEST) return Math.max(1, (d.arr - d.at) / 60000 - d.u / 2);
+    return -1;
+  }
+  // How far past estimates were off: the average ratio of real work to estimated work, and how many it rests on.
   function asstAdjust(times) {
-    const ratios = times.done.map((d) => Math.max(1, d.took / 60000 - d.u / 2) / ((d.lo + d.hi) / 2)).sort((a, b) => a - b);
+    const ratios = [];
+    for (const d of times.done) {
+      const w = asstWorkMin(d);
+      if (w > 0) ratios.push(Math.min(6, Math.max(0.25, w / ((d.lo + d.hi) / 2))));
+    }
     if (!ratios.length) return { f: 1, n: 0 };
-    const mid = ratios.length % 2 ? ratios[(ratios.length - 1) / 2] : (ratios[ratios.length / 2 - 1] + ratios[ratios.length / 2]) / 2;
-    return { f: Math.min(6, Math.max(0.25, mid)), n: ratios.length };
+    return { f: ratios.reduce((a, b) => a + b, 0) / ratios.length, n: ratios.length };
   }
   const asstRound5 = (n) => Math.max(5, Math.round(n / 5) * 5);
   const asstMins = (n) => (n >= 120 && n % 60 === 0 ? n / 60 + ' hours' : n === 60 ? '1 hour' : n + ' min');
+  const asstSpan = (ms) => asstMins(Math.max(1, Math.round(ms / 60000)));
   // The words next to the button: "About 20–30 min, plus up to 15 min for the update check (based on your last 6 requests)".
   function asstEstWords(base, u, times) {
     const adj = asstAdjust(times || asstTimes());
@@ -3514,39 +3598,157 @@
     const base = asstBaseEstimate(item);
     const t = asstTimes();
     if (t.wait.some((e) => e.k === k)) return;
-    t.wait = t.wait.filter((e) => e.k !== k).concat({ k, at, v: KIT_VERSION, lo: base.lo, hi: base.hi, u: asstUpdMinutes() }).slice(-ASST_TIMES_MAX);
+    const rec = { id: asstCodeId(item.request), k, at, v: KIT_VERSION, lo: base.lo, hi: base.hi, u: asstUpdMinutes() };
+    if (item.summary) rec.s = String(item.summary).slice(0, 120);
+    t.wait = t.wait.concat(rec).slice(-ASST_TIMES_MAX);
     t.done = t.done.filter((e) => e.k !== k); // sent once more after it arrived: measured afresh
     writeJson(ASST_TIMES_STORE, t);
   }
-  // Once per page, a moment after it opens: a newer Kit is here, so the requests sent before it have arrived.
+  // The kit-done lines of the Kit that is running, or null when the script manager does not show its header, or the
+  // header has none (then the version decides).
+  function asstOwnDone() {
+    try {
+      const m = typeof GM_info === 'object' && GM_info ? GM_info.scriptMetaStr : null;
+      const list = typeof m === 'string' ? kitDoneLines(m) : [];
+      return list.length ? list : null;
+    } catch (_) {
+      return null;
+    }
+  }
+  // The finish line for one record, if `list` has one for its ID written after it was sent.
+  const asstDoneFor = (list, e) => (list && e.id ? list.find((d) => d && d.id === e.id && asstNum(d.fin) && d.fin >= e.at - ASST_TIMES_SKEW) : null) || null;
+  function asstTakeDone(e, d) {
+    e.fin = d.fin;
+    if (Number.isInteger(d.size) && d.size >= 0) e.size = d.size;
+  }
+  // Once per page, a moment after it opens: which requests this Kit has brought.
   function asstTimeArrivals() {
     const t = asstTimes();
+    const own = asstOwnDone();
     const now = Date.now();
     let changed = false;
     const still = [];
     for (const e of t.wait) {
-      if (!asstNewer(KIT_VERSION, e.v)) {
-        if (now - e.at < 7 * 24 * 3600 * 1000) still.push(e);
-        else changed = true; // waited a week: it is not coming
-        continue;
-      }
+      const d = asstDoneFor(own, e);
+      if (own && e.id ? d : asstNewer(KIT_VERSION, e.v)) {
+        if (d) asstTakeDone(e, d);
+        e.arr = now;
+        e.gv = KIT_VERSION;
+        t.done.push(e);
+        changed = true;
+      } else if ((!e.fin && now - e.at > ASST_TIMES_LONGEST) || now - e.at > ASST_TIMES_KEEP) {
+        t.done.push(e); // not finished (or finished and never installed): into the history as it is
+        changed = true;
+      } else still.push(e);
+    }
+    // One marked "not finished" that has come after all.
+    for (const e of t.done) {
+      const d = e.arr ? null : asstDoneFor(own, e);
+      if (!d) continue;
+      asstTakeDone(e, d);
+      e.arr = now;
+      e.gv = KIT_VERSION;
       changed = true;
-      const took = now - e.at;
-      if (took > 0 && took <= ASST_TIMES_LONGEST) t.done.push({ k: e.k, at: e.at, took, lo: e.lo, hi: e.hi, u: e.u, gv: KIT_VERSION });
     }
     if (!changed) return;
     t.wait = still;
     t.done = t.done.slice(-ASST_TIMES_MAX);
     writeJson(ASST_TIMES_STORE, t);
   }
-  // What a card says about time: how long it took, once arrived; otherwise the estimate.
+  // The Update notice found these kit-done lines in the published Kit: those requests are finished, not here yet.
+  function asstCodeFinished(list) {
+    if (!Array.isArray(list) || !list.length) return;
+    const t = asstTimes();
+    let changed = false;
+    for (const e of t.wait.concat(t.done)) {
+      const d = e.fin || e.arr ? null : asstDoneFor(list, e);
+      if (!d || typeof d.id !== 'string' || !ASST_ID_RE.test(d.id)) continue;
+      asstTakeDone(e, d);
+      changed = true;
+    }
+    if (!changed) return;
+    writeJson(ASST_TIMES_STORE, t);
+    asstCodeCardsAgain(); // the cards on screen say so at once
+  }
+  // Where one request stands, in words: "Arrived with Kit 1.41.0, 55 min after it was sent (finished after 42 min)".
+  function asstTimeState(e) {
+    if (e.arr) return 'Arrived with Kit ' + e.gv + ', ' + asstSpan(e.arr - e.at) + ' after it was sent' + (e.fin && e.fin >= e.at ? ' (finished after ' + asstSpan(e.fin - e.at) + ')' : '');
+    if (e.fin) return 'Finished ' + (e.fin >= e.at ? asstSpan(e.fin - e.at) + ' after it was sent' : 'by Claude Code') + ', not installed yet';
+    return 'Not finished: no sign of it 48 hours after it was sent';
+  }
+  // What a card says about time: where it stands once finished or given up on; otherwise the estimate.
   function asstTimeWords(item, times) {
     const t = times || asstTimes();
     const k = asstTimesKey(item.request);
     const got = t.done.find((e) => e.k === k);
-    if (got) return { done: true, text: 'Arrived with Kit ' + got.gv + ', ' + asstMins(Math.max(1, Math.round(got.took / 60000))) + ' after it was sent' };
+    if (got) return { done: !!got.arr, text: asstTimeState(got) };
     const wait = t.wait.find((e) => e.k === k);
+    if (wait && wait.fin) return { done: false, text: asstTimeState(wait) + '. It comes with the next update' };
     return { done: false, text: asstEstWords(wait ? { lo: wait.lo, hi: wait.hi } : asstBaseEstimate(item), wait ? wait.u : asstUpdMinutes(), t) };
+  }
+  // The history for the manual sent to Claude: one line per request, oldest first, so new estimates can learn.
+  function asstTimesManual() {
+    const t = asstTimes();
+    const all = t.done.concat(t.wait).sort((a, b) => a.at - b.at).slice(-ASST_TIMES_MAX);
+    if (!all.length) return [];
+    const now = Date.now();
+    const min = (ms) => Math.max(1, Math.round(ms / 60000));
+    const lines = all.map((e) => {
+      const parts = ['estimated ' + e.lo + '-' + e.hi];
+      if (e.fin && e.fin >= e.at - ASST_TIMES_SKEW) parts.push('work ' + min(e.fin - e.at) + ' (sent to finished)');
+      if (e.arr) parts.push('arrived ' + min(e.arr - e.at) + ' after sending' + (e.fin ? '' : ' (work about ' + Math.round(asstWorkMin(e)) + ')'));
+      else if (!e.fin) parts.push(t.wait.includes(e) ? 'still on its way, sent ' + min(now - e.at) + ' ago' : 'not finished');
+      if (e.size >= 0) parts.push(e.size + ' lines changed');
+      return '- ' + (e.id || 'no id') + (e.s ? ' "' + asstPlain(e.s).slice(0, 100) + '"' : '') + ': ' + parts.join('; ');
+    });
+    const adj = asstAdjust(t);
+    return [
+      'PAST CLAUDE CODE REQUESTS (the person\'s last ' + all.length + ', oldest first; times in minutes). Base every new <estimate> on these: compare each estimate with the real work and the change size, take requests like the new one as the guide, and if past work ran longer or shorter than estimated, estimate higher or lower. ' + (adj.n ? 'On average the real work was ' + adj.f.toFixed(2) + ' times the estimate (' + adj.n + (adj.n === 1 ? ' request' : ' requests') + '); Kit also scales the estimate it shows by that.' : ''),
+      ...lines,
+    ];
+  }
+  // The Claude tool's part of the menu: every request sent to Claude Code that Kit is timing, newest first.
+  function asstTimesPanel(ctx) {
+    const t = asstTimes();
+    const all = t.done.concat(t.wait).sort((a, b) => b.at - a.at);
+    const box = h('div', { class: 'asst-hist', 'data-hist': String(all.length) }, h('div', { class: 'asst-hist-title', text: 'Claude Code requests' }));
+    if (!all.length) {
+      box.append(h('div', { class: 'note', text: 'None yet. Requests you send from a "Change Kit itself" card are timed here, and the last 20 make the estimates better.' }));
+      return box;
+    }
+    for (const e of all) {
+      const waiting = t.wait.includes(e);
+      const state = waiting && !e.fin ? 'Waiting. ' + asstEstWords({ lo: e.lo, hi: e.hi }, e.u, t) : asstTimeState(e);
+      const facts = ['Sent ' + asstWhen(e.at), 'estimated ' + e.lo + (e.hi > e.lo ? '–' + e.hi : '') + ' min'];
+      if (e.size >= 0) facts.push(e.size + ' lines changed');
+      box.append(
+        h(
+          'div',
+          { class: 'asst-hist-row' + (e.arr ? ' ok' : !waiting && !e.fin ? ' nf' : '') },
+          h('div', { class: 'line' }, h('span', { class: 'mono asst-hist-id', text: e.id || '—' }), h('span', { class: 'grow asst-hist-what', text: e.s || e.k.slice(0, 80) })),
+          h('div', { class: 'mute asst-hist-facts', text: facts.join(' · ') }),
+          h('div', { class: 'asst-hist-state', text: state })
+        )
+      );
+    }
+    box.append(
+      h(
+        'div',
+        { class: 'acts' },
+        h('button', {
+          class: 'b',
+          type: 'button',
+          text: 'Clear history',
+          title: 'Forget every request listed here (the cards stay marked as sent)',
+          onclick: () => {
+            writeJson(ASST_TIMES_STORE, { wait: [], done: [] });
+            if (ctx) ctx.refreshMenu();
+            asstCodeCardsAgain();
+          },
+        })
+      )
+    );
+    return box;
   }
   // Code cards drawn again from what is saved, when a chat changed elsewhere or the chat opens.
   function asstCodeCardsAgain() {
@@ -3577,7 +3779,7 @@
         { class: 'asst-row' },
         info.at ? h('span', { class: 'asst-cnote ok asst-sentmark', text: 'Sent to Claude Code ✓ ' + asstWhen(info.at) }) : null,
         h('span', { class: 'grow' }),
-        h('span', { class: 'asst-cnote asst-est' + (time.done ? ' ok' : ''), text: time.text }),
+        h('span', { class: 'asst-cnote asst-est' + (time.done ? ' ok' : ''), text: time.text, title: 'Request ID ' + asstCodeId(item.request) }),
         info.at ? link('Send again', 'Open Claude Code with this request again, in case it did not open the first time') : link('Open in Claude Code', 'Open Claude Code with this request written in')
       )
     );
