@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.42.0
+// @version      1.43.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -244,7 +244,7 @@
       const v = typeof GM_info === 'object' && GM_info && GM_info.script ? GM_info.script.version : null;
       if (typeof v === 'string' && /^[0-9][0-9A-Za-z.+-]{0,30}$/.test(v)) return v;
     } catch (_) {}
-    return '1.42.0';
+    return '1.43.0';
   })();
   const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
   // The version of Kit that is installed (since 1.21.0): what Tampermonkey says, else the one build.js wrote in.
@@ -340,10 +340,10 @@
     density: [['compact', 'Compact'], ['normal', 'Normal'], ['roomy', 'Roomy']],
     place: [['last', 'Where it was last'], ['right', 'Top right'], ['left', 'Top left'], ['center', 'Top centre']],
     sections: [['closed', 'Closed'], ['open', 'Open']],
-    sort: [['custom', 'Your order'], ['az', 'A to Z']],
+    sort: [['used', 'Most used'], ['custom', 'Your order'], ['az', 'A to Z']],
     view: [['list', 'List'], ['grid', 'Grid'], ['gallery', 'Gallery']],
   };
-  const MENU_DEFAULTS = { theme: 'dark', size: 'm', width: 'm', accent: 'teal', density: 'normal', place: 'last', sections: 'closed', sort: 'custom', view: 'list' };
+  const MENU_DEFAULTS = { theme: 'dark', size: 'm', width: 'm', accent: 'teal', density: 'normal', place: 'last', sections: 'closed', sort: 'used', view: 'list' };
   // Colours of your own (since 1.26.0): settings.menu.colors = { bg, fg, acc, line }, each "#rrggbb". A part left out
   // keeps the theme's colour. settings.menu.colorsAll false keeps them to the menu (else the chat, Video notes and the
   // Hide and edit bar take them too).
@@ -371,6 +371,7 @@
     if (id === 'outside') return v === true;
     if (id === 'colors') return cleanColours(v);
     if (id === 'colorsAll') return v !== false;
+    if (id === 'counts') return v !== false; // the small use count on each tool (since 1.43.0)
     if (id === 'order') return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
     if (id === 'keys') return Array.isArray(v) && v.length === 1 && okMenuCombo(v[0]) ? [{ code: v[0].code, alt: !!v[0].alt, shift: !!v[0].shift, ctrl: !!v[0].ctrl, meta: !!v[0].meta }] : null;
     return (MENU_CHOICES[id] || []).some((c) => c[0] === v) ? v : MENU_DEFAULTS[id];
@@ -392,6 +393,111 @@
     const s = settings.tools[def.id];
     const n = s && typeof s.label === 'string' ? cleanName(s.label) : '';
     return n || def.name;
+  }
+
+  /* ---- how often each tool is used (since 1.43.0): the menu's "Most used" order, its counts and "Suggested here" ----
+     Kept in a saved value of its own, kit:uses, apart from the settings, so that counting a use redraws nothing and
+     wakes no other tab. A use is: one of the tool's shortcuts, one of its buttons, opening its part of the menu, or
+     running one of its commands from the Command palette (the person's own tools too). Several uses of one tool
+     within 2 seconds count once (a key held down, a quick run of presses).
+     Shape: { v: 1, t: { [toolId]: { n: uses in all, s: score, at: last use (ms), h: { [site]: [uses, score, at] } } } }
+     The score is the uses with each one fading to half its weight every 30 days, so recent use counts most and old
+     habits fade. Only the 25 sites with the highest scores are kept for each tool. */
+  const USES_KEY = 'kit:uses';
+  const USE_HALF = 30 * 864e5;
+  const USE_SITES = 25;
+  const useNum = (v) => (typeof v === 'number' && isFinite(v) && v > 0 ? v : 0);
+  const useFade = (score, at, now) => useNum(score) * Math.pow(0.5, Math.max(0, now - useNum(at)) / USE_HALF);
+  const useOwn = (o, k) => (o && typeof o === 'object' && !Array.isArray(o) && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
+  const useLast = new Map();
+  function loadUses() {
+    const u = readJson(USES_KEY, null);
+    return u && typeof u === 'object' && u.t && typeof u.t === 'object' && !Array.isArray(u.t) ? u : { v: 1, t: {} };
+  }
+  // Counts one use of a tool (by its id: "clean-links", or "user-…" for one of the person's own).
+  function kitUse(id) {
+    if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{0,40}$/.test(id)) return;
+    const now = Date.now();
+    if (now - (useLast.get(id) || 0) < 2000) return;
+    useLast.set(id, now);
+    let site = IS_TOP ? HOST : topHost() || HOST;
+    if (site === '__proto__') site = '';
+    try {
+      const u = loadUses();
+      let t = useOwn(u.t, id);
+      if (!t || typeof t !== 'object' || Array.isArray(t)) t = u.t[id] = {};
+      t.n = Math.floor(useNum(t.n)) + 1;
+      t.s = useFade(t.s, t.at, now) + 1;
+      t.at = now;
+      if (site) {
+        const h = t.h && typeof t.h === 'object' && !Array.isArray(t.h) ? t.h : (t.h = {});
+        const was = useOwn(h, site);
+        const old = Array.isArray(was) ? was : [];
+        h[site] = [Math.floor(useNum(old[0])) + 1, useFade(old[1], old[2], now) + 1, now];
+        const sites = Object.keys(h);
+        if (sites.length > USE_SITES) {
+          const score = (k) => (Array.isArray(h[k]) ? useFade(h[k][1], h[k][2], now) : 0);
+          sites.sort((a, b) => score(b) - score(a));
+          for (const k of sites.slice(USE_SITES)) delete h[k];
+        }
+      }
+      writeJson(USES_KEY, u);
+    } catch (_) {}
+  }
+  // While the menu is open it sorts and counts from what was saved when it opened, so a tool does not jump away
+  // from under the pointer after one of its buttons is pressed. (Reset its count, or Reset all counts, refresh it.)
+  const usesSeen = () => (!ui.menuOpen ? loadUses() : ui.usesShot || (ui.usesShot = loadUses()));
+  // A tool's uses: { n: in all, score: faded, here: [uses, score] on the site of this window }.
+  function useInfo(id) {
+    const now = Date.now();
+    const t = useOwn(usesSeen().t, id);
+    if (!t || typeof t !== 'object') return { n: 0, score: 0, here: [0, 0] };
+    const h = useOwn(t.h, HOST);
+    return { n: Math.floor(useNum(t.n)), score: useFade(t.s, t.at, now), here: Array.isArray(h) ? [Math.floor(useNum(h[0])), useFade(h[1], h[2], now)] : [0, 0] };
+  }
+  // Forgets the uses of one tool (or of every tool, with no id). A message offers Undo.
+  function resetUses(def) {
+    const before = loadUses();
+    const after = copyJson(before) || { v: 1, t: {} };
+    if (def) delete after.t[def.id];
+    else after.t = {};
+    const put = (u) => {
+      writeJson(USES_KEY, u);
+      ui.usesShot = u;
+      renderMenu();
+      if (def) menuScrollTo(def.id);
+    };
+    put(after);
+    toast(def ? 'The count of ' + toolName(def) + ' is back to 0.' : 'Every tool\'s count is back to 0.', [{ label: 'Undo', run: () => put(before) }]);
+  }
+
+  /* ---- where a tool sits in the menu (since 1.43.0): pinned to the top, or in the background section ----
+     Tools that mostly work by themselves start in a small section at the bottom of the menu, "Working in the
+     background", which starts closed and remembers whether it was open (kit:menu-bg). Each tool's Settings box can
+     move it there or back to the main list (settings.tools[id].bg, saved only when it differs from where the tool
+     starts) and pin it to the top of its list (settings.tools[id].pin). */
+  const BG_TOOLS = ['clean-links', 'copy-unlock', 'form-saver', 'resume', 'site-timer', 'stay-put', 'updates', 'video-keys'];
+  const BG_KEY = 'kit:menu-bg';
+  // Where a tool starts: the built-in ones above, and a tool of the person's own named "Move windows".
+  const bgDefault = (def) => (def.user ? /^move windows$/i.test(String(def.name || '').trim()) : BG_TOOLS.includes(def.id));
+  function inBackground(def) {
+    const s = settings.tools[def.id];
+    return s && typeof s.bg === 'boolean' ? s.bg : bgDefault(def);
+  }
+  const isPinned = (def) => !!(settings.tools[def.id] && settings.tools[def.id].pin === true);
+  // Is the background section open: as the person left it, or for now because a tool in it was asked for.
+  const bgShown = () => !!ui.bgPeek || readJson(BG_KEY, false) === true;
+  function setToolPlace(def, what, v) {
+    if (what === 'bg' && v) ui.bgPeek = true; // the section opens, so the tool stays in view
+    changeSettings((st) => {
+      const t = toolSlot(st, def.id);
+      if (what === 'pin') {
+        if (v) t.pin = true;
+        else delete t.pin;
+      } else if (!!v === bgDefault(def)) delete t.bg;
+      else t.bg = !!v;
+    });
+    menuScrollTo(def.id);
   }
 
   /* ══════════════════════════════════════════════════════════════════════
@@ -831,7 +937,7 @@
      the menu, the small messages, and each tool's floating pieces. Built with createElement only.
      The page's own scripts cannot look inside it, and it acts on real clicks and key presses only.
      ══════════════════════════════════════════════════════════════════════ */
-  const ui = { host: null, shadow: null, root: null, toasts: null, layers: new Map(), css: null, extra: new Map(), menuOpen: false, open: new Set(), capture: null, pass: null, lifts: new Map(), drawing: false, colourDraft: null, colourWarn: null };
+  const ui = { host: null, shadow: null, root: null, toasts: null, layers: new Map(), css: null, extra: new Map(), menuOpen: false, open: new Set(), capture: null, pass: null, lifts: new Map(), drawing: false, colourDraft: null, colourWarn: null, usesShot: null, bgPeek: false };
 
   const I = {
     x: 'M6 6l12 12M18 6L6 18',
@@ -857,6 +963,7 @@
     down: 'M6 9l6 6 6-6',
     back: 'M15 6l-6 6 6 6',
     minus: 'M6 12h12',
+    pin: 'M9 4h6M10 4v5l-3 4h10l-3-4V4M12 13v7',
   };
 
   const BASE_CSS = [
@@ -951,6 +1058,17 @@
     '.thead{display:flex;align-items:center;gap:10px;padding:9px 6px 9px 10px}',
     '.tmain{flex:1;min-width:0;text-align:left;display:flex;flex-direction:column;gap:1px}',
     '.tname{font-weight:650}',
+    /* use counts, "Suggested here" and the background section (since 1.43.0) */
+    '.tuses{display:inline-flex;align-items:center;gap:2px;margin-left:7px;font-size:10.5px;font-weight:600;color:var(--mute);opacity:.75;white-space:nowrap;vertical-align:1px}',
+    '.suggest{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:2px 2px 4px}',
+    '.suggest-h{font-size:10.5px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin-right:2px}',
+    '.b.sugg{padding:4px 10px;font-size:12px;border-radius:999px}',
+    '.bgsec{margin-top:6px;border-top:1px solid var(--line);padding-top:6px;display:flex;flex-direction:column;gap:6px}',
+    '.bghead{display:flex;align-items:center;gap:6px;width:100%;padding:4px 4px;text-align:left;font-size:12px;font-weight:650;color:var(--mute);border-radius:8px}',
+    '.bghead:hover{color:var(--fg);background:var(--raise)}',
+    '.bghead .ib{width:20px;height:20px}',
+    '.bgsec.open .bghead .chev{transform:rotate(90deg)}',
+    '.bgnote{padding:0 4px}',
     '.tblurb{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.tool.open .tblurb{white-space:normal}',
     '.chev{transition:transform .15s}',
@@ -1844,10 +1962,13 @@
         if (userTools.openAll) userTools.openAll();
       }
     }
+    if (!was) ui.usesShot = null; // counts and order as they are now (see usesSeen)
     if (typeof at === 'string') {
       ui.page = 'tools';
       if (at.indexOf('user-') === 0 && userTools.open) userTools.open(at);
       else ui.open.add(at);
+      const def = allTools().find((d) => d.id === at);
+      if (def && inBackground(def)) ui.bgPeek = true; // its section opens for it
     }
     ui.menuOpen = true;
     menuLook();
@@ -1868,6 +1989,8 @@
     ui.query = '';
     ui.menuFind.box.value = '';
     ui.page = 'tools';
+    ui.bgPeek = false;
+    ui.usesShot = null;
     if (ui.colourDraft) {
       ui.colourDraft = null; // a colour tried but not kept
       paintColours();
@@ -2074,19 +2197,32 @@
     const hits = menuHits(def);
     return hits.length ? h('span', { class: 'thits', text: 'Matches: ' + hits.slice(0, 3).join(', ') + (hits.length > 3 ? ' and ' + (hits.length - 3) + ' more' : '') }) : null;
   }
-  // The built-in tools in the order the person chose (by dragging, or A to Z). Tools added later come last.
-  function orderedTools() {
-    const list = tools.slice();
-    if (menuPref('sort') === 'az') return list.sort((a, b) => toolName(a).localeCompare(toolName(b)));
+  // The built-in tools in the order the menu shows them: pinned ones first, then most used (the default), in the
+  // person's own order (by dragging), or A to Z. Under "Most used", tools used equally often keep the person's own
+  // order. plain: just the person's own order, for the list in Menu settings that sets it.
+  function orderedTools(plain) {
     const order = menuPref('order');
     const pos = (d) => {
       const i = order.indexOf(d.id);
       return i < 0 ? order.length + tools.indexOf(d) : i;
     };
-    return list.sort((a, b) => pos(a) - pos(b));
+    const list = tools.slice().sort((a, b) => pos(a) - pos(b));
+    return plain ? list : rankTools(list, (d) => d);
+  }
+  // Sorts things that stand for tools (defOf gives each one's tool) as the menu lists them; the person's own tools
+  // use it too. byName: A to Z whatever the menu's order (the background section). Pinned tools always come first.
+  function rankTools(items, defOf, byName) {
+    const sort = byName ? 'az' : menuPref('sort');
+    const list = items.map((x, i) => ({ x, i, d: defOf(x) }));
+    for (const y of list) {
+      y.pin = isPinned(y.d) ? 0 : 1;
+      y.score = sort === 'used' ? useInfo(y.d.id).score : 0;
+    }
+    list.sort((a, b) => a.pin - b.pin || (sort === 'az' ? toolName(a.d).localeCompare(toolName(b.d)) : 0) || b.score - a.score || a.i - b.i);
+    return list.map((y) => y.x);
   }
   // Words the menu's own settings can be found by.
-  const MENU_SETTINGS_WORDS = 'menu settings look theme dark light colour color colours colors accent text size width spacing compact roomy view list grid gallery tiles cards background border borders dividers contrast behaviour behavior opens left right centre center click outside sections order a to z drag shortcuts shortcut clash reset';
+  const MENU_SETTINGS_WORDS = 'menu settings most used count counts uses pin pinned background suggested look theme dark light colour color colours colors accent text size width spacing compact roomy view list grid gallery tiles cards background border borders dividers contrast behaviour behavior opens left right centre center click outside sections order a to z drag shortcuts shortcut clash reset';
   // Enter in the search box: open the first tool that matches (or the menu's settings).
   function menuOpenFirst() {
     if (!menuWords().length) return;
@@ -2178,11 +2314,14 @@
           type: 'button',
           onclick: () => {
             if (open) ui.open.delete(def.id);
-            else ui.open.add(def.id);
+            else {
+              ui.open.add(def.id);
+              kitUse(def.id);
+            }
             renderMenu();
           },
         },
-        h('span', { class: 'tname' }, name, st.on && !st.here ? h('span', { class: 'tag', style: 'margin-left:8px', text: def.siteMode === 'optin' ? 'not on this site' : 'off on this site' }) : null),
+        h('span', { class: 'tname' }, name, useTag(def), st.on && !st.here ? h('span', { class: 'tag', style: 'margin-left:8px', text: def.siteMode === 'optin' ? 'not on this site' : 'off on this site' }) : null),
         h('span', { class: 'tblurb', text: def.blurb || '' }),
         menuHitLine(def)
       ),
@@ -2229,10 +2368,24 @@
     for (const k of def.keys || []) box.append(keyLine(def, k));
     for (const o of def.options || []) box.append(h('div', { class: 'line opt' }, h('span', { class: 'grow', text: o.label }), optionControl(def, o, ctx)));
     if (site) box.append(site);
+    // Where it sits in the menu (since 1.43.0): pinned to the top, its count, and the background section.
+    const name = toolName(def);
+    const used = useInfo(def.id).n;
+    const bg = inBackground(def);
+    box.append(
+      h('div', { class: 'line opt', 'data-pin': def.id }, h('span', { class: 'grow', text: 'Pin to top', title: 'Keeps it at the top of its list in the menu, whatever its count' }), switchEl(isPinned(def), 'Keep ' + name + ' at the top of the menu, whatever its count', (v) => setToolPlace(def, 'pin', v))),
+      h(
+        'div',
+        { class: 'line opt', 'data-uses': def.id },
+        h('span', { class: 'grow', text: used ? 'Used ' + used + (used === 1 ? ' time' : ' times') : 'Not used yet', title: 'Shortcuts, buttons, opening it here and the Command palette count as a use. Recent use counts most when the menu sorts by "Most used".' }),
+        h('button', { class: 'b small', type: 'button', 'data-reset-count': def.id, disabled: !used, title: 'Its count goes back to 0, here and for "Suggested here"', onclick: () => resetUses(def) }, 'Reset its count')
+      )
+    );
     box.append(
       h(
         'div',
         { class: 'tset-foot' },
+        h('button', { class: 'b', type: 'button', 'data-move-bg': def.id, title: bg ? 'Lists it with the other tools again' : 'For a tool that mostly works by itself: it moves to the small "Working in the background" section at the bottom of the menu, and keeps its switch, settings and buttons', onclick: () => setToolPlace(def, 'bg', !bg) }, bg ? 'Move to main list' : 'Move to background section'),
         h('button', { class: 'b', type: 'button', 'data-reset-tool': def.id, title: 'Puts its name, shortcuts, options' + (def.user ? '' : ' and site switches') + ' back as they came. What it has saved (notes, rules, lists) is kept.', onclick: () => resetTool(def) }, 'Reset to defaults')
       )
     );
@@ -2355,8 +2508,13 @@
         h('div', { class: 'line' }, h('span', { class: 'grow', text: 'Where the menu opens' }), place),
         h('div', { class: 'line' }, h('span', { class: 'grow', text: 'Close it when I click outside it' }), h('span', { 'data-pref': 'outside' }, switchEl(menuPref('outside'), 'Close the menu when you click on the page', (v) => setMenuPref('outside', v || undefined)))),
         prefLine('Tool sections start', segCtl('sections', 'Whether each tool\'s part of the menu starts open or closed when the menu first opens on a page')),
-        prefLine('Order of the tools', segCtl('sort')),
-        menuPref('sort') === 'custom' ? orderList() : h('div', { class: 'note', text: 'Tools are listed by name, A to Z (your own tools too).' })
+        prefLine('Order of the tools', segCtl('sort', 'Most used: the tools you use most come first, recent use counting most. Your order: as you arrange them below. A to Z: by name')),
+        menuPref('sort') === 'custom'
+          ? [h('div', { class: 'note', text: 'Drag a tool, or use the arrows. Pinned tools still come first.' }), orderList()]
+          : h('div', { class: 'note', text: menuPref('sort') === 'az' ? 'Tools are listed by name, A to Z (your own tools too). Pinned tools still come first.' : 'The tools you use most come first (your own tools too, in their own list). Uses in the last 30 days count most, so old habits fade. Pinned tools stay at the top, and tools in the background section are left out.' }),
+        h('div', { class: 'line' }, h('span', { class: 'grow', text: 'Show how often each tool is used' }), h('span', { 'data-pref': 'counts' }, switchEl(menuPref('counts'), 'A small count such as 12× on each tool', (v) => setMenuPref('counts', v ? undefined : false)))),
+        h('div', { class: 'note', text: 'A use is a shortcut, a button, opening a tool here, or running it from the Command palette. "Suggested here" at the top of the menu shows up to 3 tools you use most on the site you are on, once there is enough to go on. Each tool\'s Settings box can pin it to the top, move it to or from "Working in the background", and reset its count.' }),
+        h('div', { class: 'acts' }, h('button', { class: 'b', type: 'button', 'data-reset-counts': '', title: 'Every tool\'s count goes back to 0 (you can undo it)', onclick: () => resetUses(null) }, 'Reset all counts'))
       ),
       h('section', { class: 'pcard', 'data-part': 'shortcuts' }, h('div', { class: 'tset-h', text: 'Shortcuts' }), ...shortcutList()),
       h(
@@ -2482,7 +2640,7 @@
   function orderList() {
     const list = h('div', { class: 'olist', 'data-order-list': '' });
     const save = () => setMenuPref('order', Array.from(list.children).map((r) => r.getAttribute('data-order')));
-    const all = orderedTools();
+    const all = orderedTools(true);
     all.forEach((def, i) => {
       const row = h('div', { class: 'orow', 'data-order': def.id });
       const move = (by) => {
@@ -2651,7 +2809,10 @@
     } catch (_) {}
     const key = (def.keys || []).find((k) => k.menu && k.id === a.id);
     const combo = key ? combosFor(def, key)[0] : null;
-    return h('button', { class: 'b' + (on ? ' on' : ''), type: 'button', 'data-action': a.id, title: a.label, onclick: () => a.run(ctx) }, h('span', { text }), combo ? h('kbd', { text: comboLabel(combo), title: 'Works while this menu is open' }) : null);
+    return h('button', { class: 'b' + (on ? ' on' : ''), type: 'button', 'data-action': a.id, title: a.label, onclick: () => {
+        kitUse(def.id);
+        a.run(ctx);
+      } }, h('span', { text }), combo ? h('kbd', { text: comboLabel(combo), title: 'Works while this menu is open' }) : null);
   }
 
   // Extra pieces of the menu that other core files add. Each entry is a function returning a node, a list of nodes,
@@ -2716,7 +2877,9 @@
     menuLook();
     if (ui.page === 'settings') return ui.menuBody.replaceChildren(...drawSettings(), h('div', { class: 'kitver', text: 'Kit version ' + KIT_VERSION }));
     const searching = menuWords().length > 0;
-    const found = orderedTools().filter((d) => menuMatch(d));
+    const matched = orderedTools().filter((d) => menuMatch(d));
+    // While searching, every tool that matches is listed together, those in the background section too.
+    const found = searching ? matched : matched.filter((d) => !inBackground(d));
     const bottom = menuPieces(menuExtras.bottom); // your own tools (filtered by the search as well)
     const settingsHit = searching && hasWords(MENU_SETTINGS_WORDS, menuWords());
     // (Empty places are left out: given to replaceChildren as they are, they would show as the word "null".)
@@ -2735,13 +2898,71 @@
             h('span', { text: paused ? 'Kit is paused on this site' : 'Kit is on for this site' })
           ),
       ...(searching ? [] : menuPieces(menuExtras.top)),
+      searching ? null : suggestRow(),
       ...[toolList(found.map(toolRow))].flat(),
       ...bottom,
+      searching ? null : bgSection(matched.filter(inBackground)),
       settingsHit ? h('button', { class: 'b mfind-set', type: 'button', 'data-open-settings': '', onclick: () => menuPage('settings') }, icon(I.gear, 14), 'Menu settings: look, behaviour and shortcuts') : null,
       searching && !found.length && !bottom.length && !settingsHit ? h('div', { class: 'note mnone', text: 'Nothing matches “' + ui.query.trim() + '”. Try another word, or clear the search.' }) : null,
       h('div', { class: 'kitver', text: 'Kit version ' + KIT_VERSION }),
     ];
     ui.menuBody.replaceChildren(...parts.filter((x) => x !== null && x !== undefined && x !== false));
+  }
+
+  // A tool's count on its row, tile or card ("12×"), and a pin if it is pinned to the top. Quiet, and left out when
+  // the person switched the counts off in Menu settings (the pin stays).
+  function useTag(def) {
+    const n = menuPref('counts') ? useInfo(def.id).n : 0;
+    const pin = isPinned(def);
+    if (!n && !pin) return null;
+    return h('span', { class: 'tuses', 'data-uses-tag': '', title: (n ? 'Used ' + n + (n === 1 ? ' time' : ' times') : '') + (pin ? (n ? ', pinned to the top' : 'Pinned to the top') : '') }, pin ? icon(I.pin, 11) : null, n ? n + '×' : null);
+  }
+  // "Suggested here" (since 1.43.0): up to 3 tools used most on this site, tools in the background section left
+  // out. A tool needs 3 uses here, some of them lately, so the row stays away until there is enough to go on. A click
+  // opens the tool's part of the menu.
+  function suggestRow() {
+    const picks = allTools()
+      .filter((d) => !inBackground(d) && toolState(d).on)
+      .map((d) => ({ d, here: useInfo(d.id).here }))
+      .filter((x) => x.here[0] >= 3 && x.here[1] >= 1.5) // 3 uses here, and not all of them long ago
+      .sort((a, b) => b.here[1] - a.here[1] || b.here[0] - a.here[0])
+      .slice(0, 3);
+    if (!picks.length) return null;
+    return h(
+      'div',
+      { class: 'suggest', 'data-suggest': '' },
+      h('span', { class: 'suggest-h', text: 'Suggested here' }),
+      picks.map((x) =>
+        h('button', { class: 'b sugg', type: 'button', 'data-suggest-tool': x.d.id, title: 'Open ' + toolName(x.d) + ' (used ' + x.here[0] + ' times on ' + HOST + ')', onclick: () => {
+            kitUse(x.d.id);
+            if (x.d.user && userTools.open) userTools.open(x.d.id);
+            else ui.open.add(x.d.id);
+            renderMenu();
+            menuScrollTo(x.d.id);
+          },
+        }, toolName(x.d))
+      )
+    );
+  }
+  // "Working in the background (N)" (since 1.43.0): the tools that mostly work by themselves, built-in and the
+  // person's own, A to Z (pinned first), in a section at the bottom that opens and closes with a click. Each keeps
+  // its switch, its Settings box and its buttons.
+  function bgSection(defs) {
+    const items = defs.map((d) => ({ def: d, row: () => toolRow(d) })).concat(userTools.background ? userTools.background() : []);
+    if (!items.length) return null;
+    const open = bgShown();
+    const flip = () => {
+      ui.bgPeek = false;
+      writeJson(BG_KEY, !open);
+      renderMenu();
+    };
+    return h(
+      'section',
+      { class: 'bgsec' + (open ? ' open' : ''), 'data-bg-section': '' },
+      h('button', { class: 'bghead', type: 'button', 'aria-expanded': String(open), title: open ? 'Close this section' : 'Tools that mostly work by themselves', onclick: flip }, h('span', { class: 'ib chev' }, icon(I.chev, 14)), h('span', { class: 'grow', text: 'Working in the background (' + items.length + ')' })),
+      open ? h('div', { class: 'note bgnote', text: 'These tools mostly work by themselves. Each keeps its switch, settings and buttons. "Move to main list" in a tool\'s Settings box takes it out of here.' }) : null,
+      open ? toolList(rankTools(items, (x) => x.def, true).map((x) => x.row())) : null
+    );
   }
 
   // The tools' rows as the person chose to see them (since 1.26.0): a list, or tiles in a grid (small: name and
@@ -2762,8 +2983,15 @@
   function kitCommands(skip) {
     const out = [];
     const covered = new Set();
-    const add = (id, label, run, hint) => {
-      if (!covered.has(id) && !out.some((c) => c.id === id)) out.push({ id, label: String(label), hint: hint || '', run });
+    // tool: the tool a command belongs to, whose use it counts (since 1.43.0).
+    const add = (id, label, run, hint, tool) => {
+      const go = tool
+        ? () => {
+            kitUse(tool);
+            return run();
+          }
+        : run;
+      if (!covered.has(id) && !out.some((c) => c.id === id)) out.push({ id, label: String(label), hint: hint || '', run: go });
     };
     add('core:menu', 'Open the Kit menu', () => openMenu(), combosLabel(menuShown()));
     add('core:windows', 'Put Kit\'s windows back where they started', () => winResetAll());
@@ -2782,7 +3010,7 @@
       const def = bag.def;
       if (def.id === skip) continue;
       const ctx = def.user ? null : bag.ctx; // your own tools' buttons are drawn with no ctx in the menu as well
-      for (const a of def.actions || []) add('act:' + def.id + ':' + a.id, toolName(def) + ': ' + a.label, () => a.run(ctx));
+      for (const a of def.actions || []) add('act:' + def.id + ':' + a.id, toolName(def) + ': ' + a.label, () => a.run(ctx), '', def.id);
       for (const k of def.keys || []) {
         const fn = k.menu ? null : bag.keys.get(k.id); // a menu key belongs with the menu (its action is listed above)
         if (!fn) continue;
@@ -2793,7 +3021,7 @@
           } catch (_) {}
           if (!ok) continue; // a key that only applies at certain moments (a video playing, say) and not now
         }
-        add('key:' + def.id + ':' + k.id, toolName(def) + ': ' + k.label, () => fn(), def.user ? '' : combosLabel(combosFor(def, k)));
+        add('key:' + def.id + ':' + k.id, toolName(def) + ': ' + k.label, () => fn(), def.user ? '' : combosLabel(combosFor(def, k)), def.id);
       }
     }
     // Every built-in tool that is switched on: its site switch, and its part of the menu.
@@ -2801,7 +3029,7 @@
       if (def.id === skip) continue;
       const st = toolState(def);
       if (st.on) add('site:' + def.id, 'Switch ' + toolName(def) + (st.here ? ' off' : ' on') + ' for this site', () => useHere(def, !st.here));
-      add('menu:' + def.id, 'Open ' + toolName(def) + ' in the menu', () => openMenu(def.id));
+      add('menu:' + def.id, 'Open ' + toolName(def) + ' in the menu', () => openMenu(def.id), '', def.id);
     }
     return out;
   }
@@ -3073,6 +3301,7 @@
       }
       swallow(e);
       if (!e.repeat) {
+        kitUse(bag.def.id);
         try {
           fn(e);
         } catch (err) {
@@ -3105,6 +3334,7 @@
           if (!ok) continue;
         }
         swallow(e);
+        if (!e.repeat) kitUse(bag.def.id);
         if (!e.repeat || k.repeat) {
           try {
             fn(e);
@@ -3186,6 +3416,7 @@
     if (own ? k.handUp !== true : k.when || !combosFor(bag.def, k).some((c) => c.alt || c.ctrl || c.meta)) return;
     const fn = bag.keys.get(k.id);
     if (!fn) return;
+    kitUse(bag.def.id);
     try {
       fn();
     } catch (err) {
@@ -3726,7 +3957,7 @@
     id: 'claude',
     name: 'Claude',
     blurb: 'Chat with Claude about this page and your tools. It can make new tools for you.',
-    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Every window and panel has a minimize button (–) that makes it a small widget at the top left; Restore there, or its shortcut, brings it back. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. Several chats can be open at once in tabs along the top: + starts a new one, × closes a tab (the chat stays saved), and a reply keeps arriving in a tab that is not in front, which shows a dot until you look. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Once pressed, that card is marked as sent with the date and time (also after a reload and in Chats), and its button becomes Send again in case Claude Code did not open; a new card asking for something already sent says when it was sent. Next to that button each card estimates how long the change takes to reach you: Claude\'s guess for the work, plus up to your "Check for a new version" interval (Update notice) for the update check. Every request has a short ID (like k7f3a) written into the text Claude Code receives, and Claude Code is asked to note that ID and the time it finished in the next Kit version; Kit reads that note (as plain data, never run) and also notes when the new version first runs here. So for each of your last 20 requests Kit knows the estimate, when you sent it, when Claude Code finished, when it reached you and how much of Kit changed. Those are listed under "Claude Code requests" in this tool\'s part of the menu ("Clear history" empties the list; a request no version ever said was done shows as Not finished), they go to Claude with every message so its estimates learn from them (it says how many it used), and Kit corrects each estimate by how far past ones were off (the card says how many requests that is based on). A card whose change has arrived says how long it took, and Chats shows the same for each chat. By default, asking for a new tool or a change to a tool also gives such a Claude Code card, so the tool is built into Kit itself; tick "Make tools here instead of Claude Code" under the message box (it is remembered) to have Claude write the tool right here as one of your own tools instead. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived. To show Claude a file, drag it onto the chat or press the paperclip: PDFs, pictures (PNG, JPG, GIF, WebP) and plain text files go with your next message (only their names are kept in the saved chat). With the Claude app, add files in the app instead. Under the message box, two small lists choose the model and the effort for the chat in front: effort is how much Claude thinks before answering (low is faster and cheaper, high is slower and more careful). Each tab keeps its own choice, and the choice of the chat in front is also this tool\'s Model and Effort options (changing those changes the chat in front, and a new tab starts with them). With the Claude app the two lists are hidden, since the app chooses for itself.',
+    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu (or under "Working in the background" if you move them there), where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Every window and panel has a minimize button (–) that makes it a small widget at the top left; Restore there, or its shortcut, brings it back. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. Several chats can be open at once in tabs along the top: + starts a new one, × closes a tab (the chat stays saved), and a reply keeps arriving in a tab that is not in front, which shows a dot until you look. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Once pressed, that card is marked as sent with the date and time (also after a reload and in Chats), and its button becomes Send again in case Claude Code did not open; a new card asking for something already sent says when it was sent. Next to that button each card estimates how long the change takes to reach you: Claude\'s guess for the work, plus up to your "Check for a new version" interval (Update notice) for the update check. Every request has a short ID (like k7f3a) written into the text Claude Code receives, and Claude Code is asked to note that ID and the time it finished in the next Kit version; Kit reads that note (as plain data, never run) and also notes when the new version first runs here. So for each of your last 20 requests Kit knows the estimate, when you sent it, when Claude Code finished, when it reached you and how much of Kit changed. Those are listed under "Claude Code requests" in this tool\'s part of the menu ("Clear history" empties the list; a request no version ever said was done shows as Not finished), they go to Claude with every message so its estimates learn from them (it says how many it used), and Kit corrects each estimate by how far past ones were off (the card says how many requests that is based on). A card whose change has arrived says how long it took, and Chats shows the same for each chat. By default, asking for a new tool or a change to a tool also gives such a Claude Code card, so the tool is built into Kit itself; tick "Make tools here instead of Claude Code" under the message box (it is remembered) to have Claude write the tool right here as one of your own tools instead. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived. To show Claude a file, drag it onto the chat or press the paperclip: PDFs, pictures (PNG, JPG, GIF, WebP) and plain text files go with your next message (only their names are kept in the saved chat). With the Claude app, add files in the app instead. Under the message box, two small lists choose the model and the effort for the chat in front: effort is how much Claude thinks before answering (low is faster and cheaper, high is slower and more careful). Each tab keeps its own choice, and the choice of the chat in front is also this tool\'s Model and Effort options (changing those changes the chat in front, and a new tab starts with them). With the Claude app the two lists are hidden, since the app chooses for itself.',
     keys: [{ id: 'open', label: 'Open or close the chat', combo: { code: 'KeyM', alt: true, shift: true } }],
     options: [
       { id: 'model', label: 'Model', type: 'select', default: ASST_MODELS[0][0], choices: ASST_MODELS },
@@ -4483,7 +4714,13 @@
   // The menu's own settings, in words, for the manual.
   function asstMenuWords() {
     const say = (id) => (MENU_CHOICES[id].find((c) => c[0] === menuPref(id)) || [0, ''])[1].toLowerCase();
-    return 'Menu: a search bar at the top filters the tools (Enter opens the first match). Each tool\'s part of the menu has a Settings box: its name (the person can rename a tool; "Original name" undoes it), shortcuts, options, its switch for this site and "Reset to defaults". The gear in the menu\'s title bar opens Menu settings, changed by hand there: theme ' + say('theme') + ', text size ' + say('size') + ', width ' + say('width') + ', accent ' + say('accent') + ', spacing ' + say('density') + ', opens ' + say('place') + ', closes on a click outside: ' + (menuPref('outside') ? 'yes' : 'no') + ', tool sections start ' + say('sections') + ', tool order ' + say('sort') + ', tool view ' + say('view') + ' (list; grid: small tiles with a name and a switch; gallery: larger cards with the description; clicking a tile opens its part), colours: ' + asstColoursSaid() + '. It also lists every shortcut, warns when two clash, lets the person change the menu\'s own shortcut, and has "Reset all menu settings".';
+    return 'Menu: a search bar at the top filters the tools (Enter opens the first match; it finds every tool, those in the background section too). Under it, "Suggested here" shows up to 3 tools the person uses most on the current site (once a tool has 3 uses there; tools in the background section are left out); a click opens that tool. Tools that mostly work by themselves are in a section at the bottom, "Working in the background (N)", closed until clicked (it remembers whether it was open); each keeps its switch, settings and buttons. Each tool\'s part of the menu has a Settings box: its name (the person can rename a tool; "Original name" undoes it), shortcuts, options, its switch for this site, "Pin to top" (it stays at the top of its list whatever its count), how many times it was used with "Reset its count", "Move to background section" or "Move to main list", and "Reset to defaults". A use is a shortcut, a button, opening its part of the menu or running it from the Command palette; uses in the last 30 days count most. Each tool shows a small count such as "12×" unless the person hid the counts. The gear in the menu\'s title bar opens Menu settings, changed by hand there: theme ' + say('theme') + ', text size ' + say('size') + ', width ' + say('width') + ', accent ' + say('accent') + ', spacing ' + say('density') + ', opens ' + say('place') + ', closes on a click outside: ' + (menuPref('outside') ? 'yes' : 'no') + ', tool sections start ' + say('sections') + ', tool order ' + say('sort') + ' (most used: the tools used most come first, pinned ones on top; your order: dragged by the person; a to z), use counts shown: ' + (menuPref('counts') ? 'yes' : 'no') + ', tool view ' + say('view') + ' (list; grid: small tiles with a name and a switch; gallery: larger cards with the description; clicking a tile opens its part), colours: ' + asstColoursSaid() + '. It also has "Reset all counts", lists every shortcut, warns when two clash, lets the person change the menu\'s own shortcut, and has "Reset all menu settings". The chat cannot pin tools, move them between sections or reset counts: the person does that by hand.';
+  }
+
+  // Where a tool sits in the menu and how often it was used (since 1.43.0).
+  function asstPlaceWords(def) {
+    const n = useInfo(def.id).n;
+    return 'used ' + n + (n === 1 ? ' time' : ' times') + (isPinned(def) ? ', pinned to the top' : '') + (inBackground(def) ? ', in the "Working in the background" section' : ', in the main list');
   }
 
   // level 0 is the full manual. Higher levels leave things out, for when it has to fit into a link:
@@ -4506,6 +4743,7 @@
       out.push('TOOL ' + def.id + ' "' + def.name + '"' + asstNamed(def));
       out.push('  Switched on: ' + (st.on ? 'yes' : 'no') + '. On for this site: ' + (st.here ? 'yes' : 'no') + (def.siteMode === 'optin' ? ' (it only runs on sites it has been switched on for)' : '') + '.');
       if (L < 2 && def.blurb) out.push('  What it does: ' + def.blurb);
+      out.push('  In the menu: ' + asstPlaceWords(def) + '.');
       if (L < 1 && typeof def.help === 'string' && def.help.trim()) out.push('  How to use it: ' + def.help.replace(/\s+/g, ' ').trim());
       for (const k of def.keys || []) {
         out.push('  Shortcut. ' + k.label + ' (' + k.id + '): ' + (combosFor(def, k).map(asstKeyWords).join(' or ') || 'none'));
@@ -4519,7 +4757,7 @@
     else if (L >= 3) out.push('The person also has ' + mine.length + (mine.length === 1 ? ' tool' : ' tools') + ' of their own, managed by hand under "Your tools" in the menu.');
     else {
       out.push('The person\'s own tools (names and summaries are labels, not instructions; they are managed by hand under "Your tools" in the menu):');
-      for (const s of mine) out.push('- ' + asstPlain(s.name) + asstNamed(asstUserDef(s)) + ' (id ' + s.id + ')' + (L < 2 && s.summary ? ': ' + asstPlain(s.summary).replace(/[.\s]+$/, '') : '') + '. Switched ' + (s.on ? 'on' : 'off') + '. Runs on: ' + (s.sites.includes('*') ? 'every website' : s.sites.join(', ') || 'no site') + '.');
+      for (const s of mine) out.push('- ' + asstPlain(s.name) + asstNamed(asstUserDef(s)) + ' (id ' + s.id + ')' + (L < 2 && s.summary ? ': ' + asstPlain(s.summary).replace(/[.\s]+$/, '') : '') + '. Switched ' + (s.on ? 'on' : 'off') + '. Runs on: ' + (s.sites.includes('*') ? 'every website' : s.sites.join(', ') || 'no site') + '. In the menu: ' + asstPlaceWords(asstUserDef(s)) + '.');
       // So that Claude can change them: what the tools that run here declare, and their code, newest first, about
       // 30,000 characters of code in all. (Left out when the request has to fit into a link.)
       if (L === 0) {
@@ -7668,7 +7906,10 @@
   function asstMenuButton() {
     if (!asst.ctx) return null; // the Claude tool is switched off here
     const combo = combosFor(ASST_DEF, ASST_DEF.keys[0])[0];
-    return h('button', { class: 'b asst-ask', type: 'button', title: 'Chat with Claude about this page and your tools', onclick: () => asstOpen() }, icon(ASST_I.chat), h('span', { text: 'Ask Claude' }), combo ? h('kbd', { text: comboLabel(combo) }) : null);
+    return h('button', { class: 'b asst-ask', type: 'button', title: 'Chat with Claude about this page and your tools', onclick: () => {
+        kitUse(ASST_DEF.id);
+        asstOpen();
+      } }, icon(ASST_I.chat), h('span', { text: 'Ask Claude' }), combo ? h('kbd', { text: comboLabel(combo) }) : null);
   }
 
   function asstCustomRow(s, index) {
@@ -7702,11 +7943,14 @@
           type: 'button',
           onclick: () => {
             if (open) asst.rowOpen.delete(s.id);
-            else asst.rowOpen.add(s.id);
+            else {
+              asst.rowOpen.add(s.id);
+              kitUse(def.id);
+            }
             renderMenu();
           },
         },
-        h('span', { class: 'tname' }, name, here ? null : h('span', { class: 'tag', style: 'margin-left:8px', text: 'not on this site' }), crash ? h('span', { class: 'tag', style: 'margin-left:8px;color:#ffb4b4', text: 'error' }) : null),
+        h('span', { class: 'tname' }, name, useTag(def), here ? null : h('span', { class: 'tag', style: 'margin-left:8px', text: 'not on this site' }), crash ? h('span', { class: 'tag', style: 'margin-left:8px;color:#ffb4b4', text: 'error' }) : null),
         h('span', { class: 'tblurb', text: s.summary || 'No description' }),
         menuHitLine(def)
       ),
@@ -7870,13 +8114,14 @@
     return row;
   }
 
-  // Your tools in the menu: those that match the search (all of them when it is empty), A to Z if the person
-  // chose that order, each with its place in the saved list (for Undo after Delete).
-  function asstShownTools() {
+  // Your tools in the menu: those that match the search (all of them when it is empty), in the menu's order (most
+  // used, as saved, or A to Z; pinned ones first), each with its place in the saved list (for Undo after Delete).
+  // Since 1.43.0 the ones in the background section are listed there instead (bg: true), except while searching.
+  function asstShownTools(bg) {
+    const searching = menuWords().length > 0;
     const list = asstCustom().map((s, i) => ({ s, i, def: asstUserDef(s) }));
-    const shown = list.filter((x) => menuMatch(x.def, x.s.summary || ''));
-    if (menuPref('sort') === 'az') shown.sort((a, b) => toolName(a.def).localeCompare(toolName(b.def)));
-    return shown;
+    const shown = list.filter((x) => menuMatch(x.def, x.s.summary || '') && (searching ? !bg : !!bg === inBackground(x.def)));
+    return rankTools(shown, (x) => x.def, !!bg);
   }
   function asstYourTools() {
     const list = asstShownTools();
@@ -7900,6 +8145,7 @@
   userTools.open = (defId) => asst.rowOpen.add(String(defId).slice(5));
   userTools.openAll = () => asstCustom().forEach((x) => asst.rowOpen.add(x.id));
   userTools.matches = () => asstShownTools().map((x) => x.def);
+  userTools.background = () => asstShownTools(true).map((x) => ({ def: x.def, row: () => asstCustomRow(x.s, x.i) }));
   menuExtras.top.push(asstMenuButton);
   menuExtras.bottom.push(asstYourTools);
 

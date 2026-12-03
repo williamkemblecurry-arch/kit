@@ -1,12 +1,18 @@
 # What changed in Kit
 
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
-Format: `## 1.42.0 (2026-12-03)
+Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
+
+## 1.43.0 (2026-12-03)
+The Kit menu is calmer: tools you use most now come first (recent use counts most), each shows a small use count, and
+"Suggested here" at the top offers your 3 favourite tools for the site you are on. Tools that work by themselves sit in
+a closed "Working in the background" section at the bottom; each tool's Settings box can pin it to the top, move it in
+or out of that section, or reset its count, and Menu settings can hide the counts or go back to your own order.
+
+## 1.42.0 (2026-12-03)
 Save page as PDF now saves the page itself, as it looks on screen, on pages that show a document (such as a Canvas file
 page): the header, course menu, breadcrumbs and title are kept, nothing is downloaded or opened, and a document that
 cannot be printed inside the page is shown as a box with its name and link.
-
-## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
 ## 1.41.0 (2026-12-03)
 Page zoom is now Kit zoom: it no longer changes the website's size (the browser's own Command − and Command = do that)

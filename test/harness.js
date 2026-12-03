@@ -221,6 +221,9 @@ async function launch(opts) {
   // Tampermonkey does not run scripts inside blank frames; with blank: false neither does the harness.
   const script = opts.blank === false ? `if (!/^(about:|javascript:)/i.test(location.href)) {\n${built}\n}` : built;
   const GM = opts.GM || {};
+  // Since 1.43.0 the tools that work by themselves sit in a menu section that starts closed. The older suites expect
+  // every tool's row in view, so in tests the section starts open, unless a test sets kit:menu-bg itself ('false').
+  if (!Object.prototype.hasOwnProperty.call(GM, 'kit:menu-bg')) GM['kit:menu-bg'] = 'true';
   const events = [];
   const saves = [];
   await kitEngine();

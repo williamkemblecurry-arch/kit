@@ -518,7 +518,7 @@ async function keys(check) {
 
   // changing the keys
   let row = await t.expand('video-notes');
-  check('[keys] its part of the menu lists the two shortcuts, the option and the switch for this site', J(await row.locator('.keychip').allTextContents()) === J(['Alt+Shift+N', 'N']) && (await row.locator('.tbody > .tset > .line').count()) === 5, [await row.locator('.keychip').allTextContents(), await row.locator('.tbody > .tset > .line').count()]);
+  check('[keys] its part of the menu lists the two shortcuts, the option and the switch for this site', J(await row.locator('.keychip').allTextContents()) === J(['Alt+Shift+N', 'N']) && (await row.locator('.tbody > .tset > .line').count()) === 7 /* 1.43.0: Pin to top and the count */, [await row.locator('.keychip').allTextContents(), await row.locator('.tbody > .tset > .line').count()]);
   await row.locator('.keychip').nth(0).click();
   await page.keyboard.press('Alt+Shift+KeyJ');
   await t.wait(120);

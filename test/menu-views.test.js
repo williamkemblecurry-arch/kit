@@ -50,7 +50,8 @@ const HOOK = { name: 'hook', code: '    window.__manual = () => asstManual(0);\n
   await t.wait(60);
   await back();
   const grid = await tiles();
-  const row1 = grid.filter((x) => x.y === grid[0].y).length;
+  // (since 1.43.0 the tools that work by themselves are tiles of their own, in the background section)
+  const row1 = Math.max(...grid.map((g) => grid.filter((x) => x.y === g.y).length));
   t.check('Grid view: the tools are small tiles, several to a row, each with its name and switch and no description (your own tools too), and the choice is saved', settings().menu.view === 'grid' && grid.length >= 5 && row1 >= 3 && grid.every((x) => x.sw === 1 && !x.blurb && x.view === 'grid') && grid.some((x) => x.id === 'mine'), { grid, row1, menu: settings().menu });
 
   // 2. A tile's switch works; clicking a tile opens its part across the whole width, with its Settings box
@@ -73,16 +74,18 @@ const HOOK = { name: 'hook', code: '    window.__manual = () => asstManual(0);\n
   await gear();
   await t.ui('[data-pref="view"] [data-value="gallery"]').click();
   await t.wait(40);
+  await t.ui('[data-pref="sort"] [data-value="custom"]').click(); // "Most used" is the default since 1.43.0
+  await t.wait(40);
   const firstName = await t.ui('.orow .oname').first().textContent();
   await t.ui('.orow').first().locator('[data-move="down"]').click();
   await t.wait(40);
-  const order = settings().menu.order;
+  const order = settings().menu.order.filter((id) => id === 'claude' || id === 'palette'); // the main list's tools
   await back();
   const gal = await tiles();
     await t.ui('.msearch-in').click();
   await page.keyboard.type('unlock');
   await t.wait(60);
-  const found = await t.ui('.tgrid > .tool .tname').allTextContents();
+  const found = (await t.ui('.tgrid > .tool .tname').allTextContents()).map((n) => n.replace(/\d+×$/, ''));
   const stray = await page.evaluate(() => /null/.test(window.__kitRoot.querySelector('.mb').textContent));
   await t.ui('.msearch-x').click();
   await t.wait(40);

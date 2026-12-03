@@ -229,6 +229,14 @@ Since 1.26.0 the tools may be shown as a list, grid or gallery (`menuPref('view'
 tool's name and `blurb` short, as tiles show them), and the person may choose colours of their own
 (`menuPref('colors')`), which Kit's other windows take too. So colour your windows with `var(--bg)`, `--fg`, `--mute`,
 `--raise`, `--line` and `--acc`, not fixed colours.
+Since 1.43.0 the menu sorts by use ("Most used", the default; `rankTools` in `src/10-core.js`). A use is counted by the
+core with `kitUse(toolId)` (saved as `kit:uses`, never in the settings): a declared shortcut, an action's button, opening
+the tool's part of the menu, or one of its commands in `kitCommands`. So a tool needs to do nothing to be counted; a
+button inside a tool's own panel is not counted. Each tool row shows a small count, "Suggested here" shows up to 3 tools
+used most on the site, and tools that mostly work by themselves sit in "Working in the background" at the bottom
+(`BG_TOOLS` lists where built-in tools start; the person moves them with their Settings box, saved as
+`settings.tools[id].bg`, and pins with `settings.tools[id].pin`). That section starts closed (`kit:menu-bg`); the test
+harness opens it unless a test sets `kit:menu-bg` to `'false'` (test `test/menu-uses.test.js`).
 
 ## The `ctx` object
 

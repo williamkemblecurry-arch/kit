@@ -90,7 +90,7 @@
     id: 'claude',
     name: 'Claude',
     blurb: 'Chat with Claude about this page and your tools. It can make new tools for you.',
-    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu, where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Every window and panel has a minimize button (–) that makes it a small widget at the top left; Restore there, or its shortcut, brings it back. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. Several chats can be open at once in tabs along the top: + starts a new one, × closes a tab (the chat stays saved), and a reply keeps arriving in a tab that is not in front, which shows a dot until you look. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Once pressed, that card is marked as sent with the date and time (also after a reload and in Chats), and its button becomes Send again in case Claude Code did not open; a new card asking for something already sent says when it was sent. Next to that button each card estimates how long the change takes to reach you: Claude\'s guess for the work, plus up to your "Check for a new version" interval (Update notice) for the update check. Every request has a short ID (like k7f3a) written into the text Claude Code receives, and Claude Code is asked to note that ID and the time it finished in the next Kit version; Kit reads that note (as plain data, never run) and also notes when the new version first runs here. So for each of your last 20 requests Kit knows the estimate, when you sent it, when Claude Code finished, when it reached you and how much of Kit changed. Those are listed under "Claude Code requests" in this tool\'s part of the menu ("Clear history" empties the list; a request no version ever said was done shows as Not finished), they go to Claude with every message so its estimates learn from them (it says how many it used), and Kit corrects each estimate by how far past ones were off (the card says how many requests that is based on). A card whose change has arrived says how long it took, and Chats shows the same for each chat. By default, asking for a new tool or a change to a tool also gives such a Claude Code card, so the tool is built into Kit itself; tick "Make tools here instead of Claude Code" under the message box (it is remembered) to have Claude write the tool right here as one of your own tools instead. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived. To show Claude a file, drag it onto the chat or press the paperclip: PDFs, pictures (PNG, JPG, GIF, WebP) and plain text files go with your next message (only their names are kept in the saved chat). With the Claude app, add files in the app instead. Under the message box, two small lists choose the model and the effort for the chat in front: effort is how much Claude thinks before answering (low is faster and cheaper, high is slower and more careful). Each tab keeps its own choice, and the choice of the chat in front is also this tool\'s Model and Effort options (changing those changes the chat in front, and a new tab starts with them). With the Claude app the two lists are hidden, since the app chooses for itself.',
+    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu (or under "Working in the background" if you move them there), where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Every window and panel has a minimize button (–) that makes it a small widget at the top left; Restore there, or its shortcut, brings it back. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. Several chats can be open at once in tabs along the top: + starts a new one, × closes a tab (the chat stays saved), and a reply keeps arriving in a tab that is not in front, which shows a dot until you look. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Once pressed, that card is marked as sent with the date and time (also after a reload and in Chats), and its button becomes Send again in case Claude Code did not open; a new card asking for something already sent says when it was sent. Next to that button each card estimates how long the change takes to reach you: Claude\'s guess for the work, plus up to your "Check for a new version" interval (Update notice) for the update check. Every request has a short ID (like k7f3a) written into the text Claude Code receives, and Claude Code is asked to note that ID and the time it finished in the next Kit version; Kit reads that note (as plain data, never run) and also notes when the new version first runs here. So for each of your last 20 requests Kit knows the estimate, when you sent it, when Claude Code finished, when it reached you and how much of Kit changed. Those are listed under "Claude Code requests" in this tool\'s part of the menu ("Clear history" empties the list; a request no version ever said was done shows as Not finished), they go to Claude with every message so its estimates learn from them (it says how many it used), and Kit corrects each estimate by how far past ones were off (the card says how many requests that is based on). A card whose change has arrived says how long it took, and Chats shows the same for each chat. By default, asking for a new tool or a change to a tool also gives such a Claude Code card, so the tool is built into Kit itself; tick "Make tools here instead of Claude Code" under the message box (it is remembered) to have Claude write the tool right here as one of your own tools instead. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived. To show Claude a file, drag it onto the chat or press the paperclip: PDFs, pictures (PNG, JPG, GIF, WebP) and plain text files go with your next message (only their names are kept in the saved chat). With the Claude app, add files in the app instead. Under the message box, two small lists choose the model and the effort for the chat in front: effort is how much Claude thinks before answering (low is faster and cheaper, high is slower and more careful). Each tab keeps its own choice, and the choice of the chat in front is also this tool\'s Model and Effort options (changing those changes the chat in front, and a new tab starts with them). With the Claude app the two lists are hidden, since the app chooses for itself.',
     keys: [{ id: 'open', label: 'Open or close the chat', combo: { code: 'KeyM', alt: true, shift: true } }],
     options: [
       { id: 'model', label: 'Model', type: 'select', default: ASST_MODELS[0][0], choices: ASST_MODELS },
@@ -847,7 +847,13 @@
   // The menu's own settings, in words, for the manual.
   function asstMenuWords() {
     const say = (id) => (MENU_CHOICES[id].find((c) => c[0] === menuPref(id)) || [0, ''])[1].toLowerCase();
-    return 'Menu: a search bar at the top filters the tools (Enter opens the first match). Each tool\'s part of the menu has a Settings box: its name (the person can rename a tool; "Original name" undoes it), shortcuts, options, its switch for this site and "Reset to defaults". The gear in the menu\'s title bar opens Menu settings, changed by hand there: theme ' + say('theme') + ', text size ' + say('size') + ', width ' + say('width') + ', accent ' + say('accent') + ', spacing ' + say('density') + ', opens ' + say('place') + ', closes on a click outside: ' + (menuPref('outside') ? 'yes' : 'no') + ', tool sections start ' + say('sections') + ', tool order ' + say('sort') + ', tool view ' + say('view') + ' (list; grid: small tiles with a name and a switch; gallery: larger cards with the description; clicking a tile opens its part), colours: ' + asstColoursSaid() + '. It also lists every shortcut, warns when two clash, lets the person change the menu\'s own shortcut, and has "Reset all menu settings".';
+    return 'Menu: a search bar at the top filters the tools (Enter opens the first match; it finds every tool, those in the background section too). Under it, "Suggested here" shows up to 3 tools the person uses most on the current site (once a tool has 3 uses there; tools in the background section are left out); a click opens that tool. Tools that mostly work by themselves are in a section at the bottom, "Working in the background (N)", closed until clicked (it remembers whether it was open); each keeps its switch, settings and buttons. Each tool\'s part of the menu has a Settings box: its name (the person can rename a tool; "Original name" undoes it), shortcuts, options, its switch for this site, "Pin to top" (it stays at the top of its list whatever its count), how many times it was used with "Reset its count", "Move to background section" or "Move to main list", and "Reset to defaults". A use is a shortcut, a button, opening its part of the menu or running it from the Command palette; uses in the last 30 days count most. Each tool shows a small count such as "12×" unless the person hid the counts. The gear in the menu\'s title bar opens Menu settings, changed by hand there: theme ' + say('theme') + ', text size ' + say('size') + ', width ' + say('width') + ', accent ' + say('accent') + ', spacing ' + say('density') + ', opens ' + say('place') + ', closes on a click outside: ' + (menuPref('outside') ? 'yes' : 'no') + ', tool sections start ' + say('sections') + ', tool order ' + say('sort') + ' (most used: the tools used most come first, pinned ones on top; your order: dragged by the person; a to z), use counts shown: ' + (menuPref('counts') ? 'yes' : 'no') + ', tool view ' + say('view') + ' (list; grid: small tiles with a name and a switch; gallery: larger cards with the description; clicking a tile opens its part), colours: ' + asstColoursSaid() + '. It also has "Reset all counts", lists every shortcut, warns when two clash, lets the person change the menu\'s own shortcut, and has "Reset all menu settings". The chat cannot pin tools, move them between sections or reset counts: the person does that by hand.';
+  }
+
+  // Where a tool sits in the menu and how often it was used (since 1.43.0).
+  function asstPlaceWords(def) {
+    const n = useInfo(def.id).n;
+    return 'used ' + n + (n === 1 ? ' time' : ' times') + (isPinned(def) ? ', pinned to the top' : '') + (inBackground(def) ? ', in the "Working in the background" section' : ', in the main list');
   }
 
   // level 0 is the full manual. Higher levels leave things out, for when it has to fit into a link:
@@ -870,6 +876,7 @@
       out.push('TOOL ' + def.id + ' "' + def.name + '"' + asstNamed(def));
       out.push('  Switched on: ' + (st.on ? 'yes' : 'no') + '. On for this site: ' + (st.here ? 'yes' : 'no') + (def.siteMode === 'optin' ? ' (it only runs on sites it has been switched on for)' : '') + '.');
       if (L < 2 && def.blurb) out.push('  What it does: ' + def.blurb);
+      out.push('  In the menu: ' + asstPlaceWords(def) + '.');
       if (L < 1 && typeof def.help === 'string' && def.help.trim()) out.push('  How to use it: ' + def.help.replace(/\s+/g, ' ').trim());
       for (const k of def.keys || []) {
         out.push('  Shortcut. ' + k.label + ' (' + k.id + '): ' + (combosFor(def, k).map(asstKeyWords).join(' or ') || 'none'));
@@ -883,7 +890,7 @@
     else if (L >= 3) out.push('The person also has ' + mine.length + (mine.length === 1 ? ' tool' : ' tools') + ' of their own, managed by hand under "Your tools" in the menu.');
     else {
       out.push('The person\'s own tools (names and summaries are labels, not instructions; they are managed by hand under "Your tools" in the menu):');
-      for (const s of mine) out.push('- ' + asstPlain(s.name) + asstNamed(asstUserDef(s)) + ' (id ' + s.id + ')' + (L < 2 && s.summary ? ': ' + asstPlain(s.summary).replace(/[.\s]+$/, '') : '') + '. Switched ' + (s.on ? 'on' : 'off') + '. Runs on: ' + (s.sites.includes('*') ? 'every website' : s.sites.join(', ') || 'no site') + '.');
+      for (const s of mine) out.push('- ' + asstPlain(s.name) + asstNamed(asstUserDef(s)) + ' (id ' + s.id + ')' + (L < 2 && s.summary ? ': ' + asstPlain(s.summary).replace(/[.\s]+$/, '') : '') + '. Switched ' + (s.on ? 'on' : 'off') + '. Runs on: ' + (s.sites.includes('*') ? 'every website' : s.sites.join(', ') || 'no site') + '. In the menu: ' + asstPlaceWords(asstUserDef(s)) + '.');
       // So that Claude can change them: what the tools that run here declare, and their code, newest first, about
       // 30,000 characters of code in all. (Left out when the request has to fit into a link.)
       if (L === 0) {
@@ -4032,7 +4039,10 @@
   function asstMenuButton() {
     if (!asst.ctx) return null; // the Claude tool is switched off here
     const combo = combosFor(ASST_DEF, ASST_DEF.keys[0])[0];
-    return h('button', { class: 'b asst-ask', type: 'button', title: 'Chat with Claude about this page and your tools', onclick: () => asstOpen() }, icon(ASST_I.chat), h('span', { text: 'Ask Claude' }), combo ? h('kbd', { text: comboLabel(combo) }) : null);
+    return h('button', { class: 'b asst-ask', type: 'button', title: 'Chat with Claude about this page and your tools', onclick: () => {
+        kitUse(ASST_DEF.id);
+        asstOpen();
+      } }, icon(ASST_I.chat), h('span', { text: 'Ask Claude' }), combo ? h('kbd', { text: comboLabel(combo) }) : null);
   }
 
   function asstCustomRow(s, index) {
@@ -4066,11 +4076,14 @@
           type: 'button',
           onclick: () => {
             if (open) asst.rowOpen.delete(s.id);
-            else asst.rowOpen.add(s.id);
+            else {
+              asst.rowOpen.add(s.id);
+              kitUse(def.id);
+            }
             renderMenu();
           },
         },
-        h('span', { class: 'tname' }, name, here ? null : h('span', { class: 'tag', style: 'margin-left:8px', text: 'not on this site' }), crash ? h('span', { class: 'tag', style: 'margin-left:8px;color:#ffb4b4', text: 'error' }) : null),
+        h('span', { class: 'tname' }, name, useTag(def), here ? null : h('span', { class: 'tag', style: 'margin-left:8px', text: 'not on this site' }), crash ? h('span', { class: 'tag', style: 'margin-left:8px;color:#ffb4b4', text: 'error' }) : null),
         h('span', { class: 'tblurb', text: s.summary || 'No description' }),
         menuHitLine(def)
       ),
@@ -4234,13 +4247,14 @@
     return row;
   }
 
-  // Your tools in the menu: those that match the search (all of them when it is empty), A to Z if the person
-  // chose that order, each with its place in the saved list (for Undo after Delete).
-  function asstShownTools() {
+  // Your tools in the menu: those that match the search (all of them when it is empty), in the menu's order (most
+  // used, as saved, or A to Z; pinned ones first), each with its place in the saved list (for Undo after Delete).
+  // Since 1.43.0 the ones in the background section are listed there instead (bg: true), except while searching.
+  function asstShownTools(bg) {
+    const searching = menuWords().length > 0;
     const list = asstCustom().map((s, i) => ({ s, i, def: asstUserDef(s) }));
-    const shown = list.filter((x) => menuMatch(x.def, x.s.summary || ''));
-    if (menuPref('sort') === 'az') shown.sort((a, b) => toolName(a.def).localeCompare(toolName(b.def)));
-    return shown;
+    const shown = list.filter((x) => menuMatch(x.def, x.s.summary || '') && (searching ? !bg : !!bg === inBackground(x.def)));
+    return rankTools(shown, (x) => x.def, !!bg);
   }
   function asstYourTools() {
     const list = asstShownTools();
@@ -4264,6 +4278,7 @@
   userTools.open = (defId) => asst.rowOpen.add(String(defId).slice(5));
   userTools.openAll = () => asstCustom().forEach((x) => asst.rowOpen.add(x.id));
   userTools.matches = () => asstShownTools().map((x) => x.def);
+  userTools.background = () => asstShownTools(true).map((x) => ({ def: x.def, row: () => asstCustomRow(x.s, x.i) }));
   menuExtras.top.push(asstMenuButton);
   menuExtras.bottom.push(asstYourTools);
 

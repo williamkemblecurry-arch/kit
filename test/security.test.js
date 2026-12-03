@@ -739,7 +739,7 @@ async function attack(mode, t, api, check) {
   const seenControls = await controls();
   const labels = seenControls.map((c) => c.tag + ':' + c.label);
   const need = ['button:Send', 'button:Do it', 'button:Add to my tools', 'button:Try it now', 'button:Save', 'button:Delete', 'button:View code', 'button:Discard', 'button:Ask Claude', 'button:Plain button'];
-  check('on screen and pressable: the menu\'s switches, Send, "Do it", "Add to my tools", "Try it now", Save, Delete and the list of sites', need.every((n) => labels.some((l) => l.startsWith(n))) && seenControls.filter((c) => c.tag === 'select').length >= 1 && seenControls.filter((c) => c.tag === 'button' && /^(Switch .* (on or off|for this site)|Let .* ask Claude with your API key)$/.test(c.label)).length >= 5 && seenControls.length >= 20, labels);
+  check('on screen and pressable: the menu\'s switches, Send, "Do it", "Add to my tools", "Try it now", Save, Delete and the list of sites', need.every((n) => labels.some((l) => l.startsWith(n))) && seenControls.filter((c) => c.tag === 'select').length >= 1 && seenControls.filter((c) => c.tag === 'button' && /^(Switch .* (on or off|for this site)|Let .* ask Claude with your API key|Keep .* at the top of the menu, whatever its count)$/.test(c.label)).length >= 5 && seenControls.length >= 20, labels);
   const open = snapshot();
   const looks = () => k.root((root) => JSON.stringify([Array.from(root.querySelectorAll('.asst-card')).map((c) => c.textContent), Array.from(root.querySelectorAll('.menu .tool')).map((c) => c.className + '|' + c.querySelector('.sw').getAttribute('aria-checked')), root.querySelector('.asst-in').value, Array.from(root.querySelectorAll('select')).map((s) => s.value), root.querySelector('.menu').hidden, root.querySelector('.asst-win').hidden, root.querySelectorAll('.toast').length]));
   const looked = await looks();
@@ -935,7 +935,8 @@ async function closedMode(t, api, check) {
   check('a switch flips: the tool is switched off, saved, and really stops', t.settings().tools.demo.on === false && (await demo()) === null && (await k.attr(row + ' .thead > .sw', 'aria-checked')) === 'false');
   await t.toggleTool('demo');
   await t.expand('demo');
-  check('and on again; its row expands to show its shortcut and options', t.settings().tools.demo.on === true && (await demo()) !== null && (await k.attr(row, 'class')).includes('open') && (await k.count(row + ' .tbody .line')) === 8, await k.count(row + ' .tbody .line'));
+  check('and on again; its row expands to show its shortcut and options', t.settings().tools.demo.on === true && (await demo()) !== null && (await k.attr(row, 'class')).includes('open') && (await k.count(row + ' .tbody .line')) === 10, // 1.43.0: Pin to top and the count
+      await k.count(row + ' .tbody .line'));
 
   await ev(() => {
     window.__keys = [];

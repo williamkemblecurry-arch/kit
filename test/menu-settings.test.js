@@ -41,7 +41,7 @@ async function apart() {
   const t = await launch({ tools: ['clean-links', 'copy-unlock', 'palette'], route, extra: [HOOK] });
   const { page } = t;
   t.GM['kit:custom'] = J(MINE);
-  const names = () => t.ui('.menu .tool .tname').allTextContents();
+  const names = async () => (await t.ui('.menu .tool .tname').allTextContents()).map((n) => n.replace(/\d+×$/, '')); // without the use counts (1.43.0)
   const settings = () => t.saved('kit:settings', {});
   const menu = async () => {
     await page.keyboard.press('Alt+Shift+KeyK');
@@ -101,14 +101,14 @@ async function apart() {
   await menu();
   await t.ui('.tool[data-tool="clean-links"] [data-name-back]').click();
   await t.wait(60);
-  const back = await t.ui('.tool[data-tool="clean-links"] .tname').textContent();
-  t.check('the Settings box gathers name, shortcut, site switch and reset; a new name shows in the menu, the palette and the manual, and "Original name" undoes it', /^Name\|Copy a clean link to this page\|.*Tidy links when you click them.*\|Use on shop\.test$/.test(parts) && (await box.locator('[data-reset-tool]').count()) === 1 && shown === 'Tidy links' && label === 'Tidy links' && /TOOL clean-links "Clean links" \(renamed by the person; shown in the menu as "Tidy links"\)/.test(manual) && pal.includes('Tidy links: Copy a clean link to this page') && back === 'Clean links' && !(settings().tools['clean-links'] || {}).label, { parts, shown, label, pal, back });
+  const back = (await t.ui('.tool[data-tool="clean-links"] .tname').textContent()).replace(/\d+×$/, '');
+  t.check('the Settings box gathers name, shortcut, site switch and reset; a new name shows in the menu, the palette and the manual, and "Original name" undoes it', /^Name\|Copy a clean link to this page\|.*Tidy links when you click them.*\|Use on shop\.test\|Pin to top\|(Not used yet|Used \d+ times?)$/.test(parts) && (await box.locator('[data-reset-tool]').count()) === 1 && shown === 'Tidy links' && label === 'Tidy links' && /TOOL clean-links "Clean links" \(renamed by the person; shown in the menu as "Tidy links"\)/.test(manual) && pal.includes('Tidy links: Copy a clean link to this page') && back === 'Clean links' && !(settings().tools['clean-links'] || {}).label, { parts, shown, label, pal, back });
 
   // 3. Reset to defaults puts name and site switch back, and Undo brings them back again
   await box.locator('[data-name]').fill('Mine');
   await box.locator('[data-name]').press('Enter');
   await t.wait(60);
-  await t.ui('.tool[data-tool="clean-links"] .tset .sw').last().click();
+  await t.ui('.tool[data-tool="clean-links"] .tset .line', { hasText: 'Use on' }).locator('.sw').click();
   await t.wait(60);
   const off = (settings().tools['clean-links'].sitesOff || []).includes('shop.test');
   await t.ui('.tool[data-tool="clean-links"] [data-reset-tool]').click();
@@ -170,7 +170,8 @@ async function apart() {
   await t.ui('[data-menu-back]').click();
   await t.wait(40);
   const listed = await names();
-  t.check('Behaviour: A to Z sorts the tools, a click on the page closes the menu, and the arrows and dragging set an order of your own that the menu follows', J(az.slice(0, 3)) === J(az.slice(0, 3).slice().sort((a, b) => a.localeCompare(b))) && closed && moved === first && stillOpen && dragged[0] === 'Copy unlocker' && dragged.length >= 4 && order.length === dragged.length && listed.slice(0, 3).join() === dragged.slice(0, 3).join(), { az, closed, first, moved, dragged, order, listed });
+  const main = (l) => l.filter((n) => n === 'Claude' || n === 'Command palette'); // background tools are listed apart since 1.43.0
+  t.check('Behaviour: A to Z sorts the tools, a click on the page closes the menu, and the arrows and dragging set an order of your own that the menu follows', J(az.slice(0, 3)) === J(az.slice(0, 3).slice().sort((a, b) => a.localeCompare(b))) && closed && moved === first && stillOpen && dragged[0] === 'Copy unlocker' && dragged.length >= 4 && order.length === dragged.length && main(listed).join() === main(dragged).join(), { az, closed, first, moved, dragged, order, listed });
 
   // 6. Shortcuts: one list with a clash warning; the menu's own shortcut can be changed
   await t.ui('[data-menu-settings]').click();

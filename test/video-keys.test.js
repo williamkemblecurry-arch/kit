@@ -113,7 +113,7 @@ async function top(check) {
 
   // the menu: seven keys, three options, the site switch; typing in one of Kit's own boxes
   let row = await t.expand('video-keys');
-  check('[top] its part of the menu lists seven single keys, three options and the switch for this site (in its Settings box, with its Name row)', J(await row.locator('.keychip').allTextContents()) === J(['D', 'S', 'R', 'G', 'X', 'Z', 'P']) && (await row.locator('.tbody > .tset > .line').count()) === 12, [await row.locator('.keychip').allTextContents(), await row.locator('.tbody > .line').count()]);
+  check('[top] its part of the menu lists seven single keys, three options and the switch for this site (in its Settings box, with its Name row)', J(await row.locator('.keychip').allTextContents()) === J(['D', 'S', 'R', 'G', 'X', 'Z', 'P']) && (await row.locator('.tbody > .tset > .line').count()) === 14 /* 1.43.0: Pin to top and the count */, [await row.locator('.keychip').allTextContents(), await row.locator('.tbody > .line').count()]);
   await x.forget();
   await row.locator('input[title="Seconds per skip"]').click();
   await x.press('KeyD', 'KeyS', 'KeyX', 'KeyZ', 'KeyG', 'KeyR', 'KeyP');
@@ -507,7 +507,7 @@ async function forged(check) {
   const lost = (await y.keys()).length;
   await y.press('KeyD', 'KeyX');
   const fakes = (await y.msgs()).filter((m) => /"ans"/.test(m)).length;
-  check('[forged] a frame with no Kit inside claims a video and never answers, while a second frame answers in its place: an answer only counts from the frame that was asked, so nothing is saved, and after two commands with no answer the frame is forgotten and the keys are the site\'s again', lost === 0 && fakes === 2 && J(await y.keys()) === J(heardAll(['KeyD', 'KeyX'])) && u.saves.length === 0, { lost, fakes, keys: await y.keys(), saves: u.saves });
+  check('[forged] a frame with no Kit inside claims a video and never answers, while a second frame answers in its place: an answer only counts from the frame that was asked, so nothing is saved, and after two commands with no answer the frame is forgotten and the keys are the site\'s again', lost === 0 && fakes === 2 && J(await y.keys()) === J(heardAll(['KeyD', 'KeyX'])) && u.saves.filter((x) => x.key !== 'kit:uses').length === 0 /* a real key press counts a use (1.41.0) */, { lost, fakes, keys: await y.keys(), saves: u.saves });
 
   await u.page.goto('http://learn.test/liar2');
   await u.wait(300);
@@ -518,7 +518,7 @@ async function forged(check) {
     await u.wait(120);
   }
   const asked = await u.page.evaluate(() => window.__asked);
-  check('[forged] a frame that answers every command itself with nonsense (text, a list, a record of text, speeds far out of range): none of it is taken for a speed, nothing is saved, nothing breaks', asked === 8 && u.saves.length === 0 && (await u.toasts()).length === 0 && (await noErrors(u)), { asked, saves: u.saves, toasts: await u.toasts() });
+  check('[forged] a frame that answers every command itself with nonsense (text, a list, a record of text, speeds far out of range): none of it is taken for a speed, nothing is saved, nothing breaks', asked === 8 && u.saves.filter((x) => x.key !== 'kit:uses').length === 0 /* a real key press counts a use (1.41.0) */ && (await u.toasts()).length === 0 && (await noErrors(u)), { asked, saves: u.saves, toasts: await u.toasts() });
   check('[forged] no uncaught errors', await noErrors(u));
   await u.browser.close();
 }
