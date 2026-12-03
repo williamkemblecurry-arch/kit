@@ -3,6 +3,11 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.41.0 (2026-12-03)
+Page zoom is now Kit zoom: it no longer changes the website's size (the browser's own Command − and Command = do that)
+but makes all of Kit's windows and panels bigger or smaller together, with small − 100% + buttons in every Kit window's
+title bar and the same shortcuts; the size is the same for all of Kit on every site, and the separate zoom bar is gone.
+
 ## 1.40.0 (2026-12-03)
 Every request you send to Claude Code now has a short ID, and the Claude Code session that finishes it notes the ID and
 the finish time in the new Kit version, so Kit learns how long each request really took: the estimate, Claude Code's

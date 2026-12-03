@@ -187,20 +187,20 @@
         if (!ui.bubble) {
           ui.bubble = h(
             'div',
-            { class: 'zh-bubble card', hidden: true, onmousedown: (e) => e.preventDefault() },
+            { class: 'zh-bubble card', hidden: true, 'data-kz': '', onmousedown: (e) => e.preventDefault() },
             h('button', { class: 'b acc zh-go', type: 'button', text: '拼音', title: 'Pinyin and meanings for the selected text', onclick: () => ui.pending && lookup(ui.pending) })
           );
           ctx.ui.layer().append(ui.bubble);
         }
         ui.pending = q;
         ui.bubble.hidden = false;
-        const w = ui.bubble.offsetWidth || 60;
-        const bh = ui.bubble.offsetHeight || 34;
+        const size = kitZoomSize(ui.bubble); // its size on screen, at Kit zoom's size
+        const w = size.w || 60;
+        const bh = size.h || 34;
         // Above the selection (the Highlighter's bubble goes below it), or below when there is no room above.
         const left = Math.max(8, Math.min(innerWidth - w - 8, rect.left + rect.width / 2 - w / 2));
         const top = rect.top - bh - 8 > 8 ? rect.top - bh - 8 : Math.min(innerHeight - bh - 8, rect.bottom + 8);
-        ui.bubble.style.left = left + 'px';
-        ui.bubble.style.top = top + 'px';
+        kitZoomPlace(ui.bubble, left, top);
       }
       // After a real mouse or Shift key release outside Kit and outside every text box: Chinese selected?
       function afterSelect(e) {

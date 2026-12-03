@@ -358,7 +358,7 @@
         if (!ui.bubble) {
           ui.bubble = h(
             'div',
-            { class: 'hl-bubble card', hidden: true, onmousedown: (e) => e.preventDefault() },
+            { class: 'hl-bubble card', hidden: true, 'data-kz': '', onmousedown: (e) => e.preventDefault() },
             h('button', { class: 'b hl-main', type: 'button', text: 'Highlight', title: 'Highlight the selected text', onclick: () => fromBubble(ctx.opt('color')) }),
             HL_COLORS.map(([c, label]) => h('button', { class: 'hl-dot', type: 'button', 'data-color': c, title: label, 'aria-label': 'Highlight in ' + label.toLowerCase(), onclick: () => fromBubble(c) }))
           );
@@ -367,12 +367,12 @@
         const b = range.getBoundingClientRect();
         ui.pending = range;
         ui.bubble.hidden = false;
-        const w = ui.bubble.offsetWidth || 200;
-        const bh = ui.bubble.offsetHeight || 34;
+        const size = kitZoomSize(ui.bubble); // its size on screen, at Kit zoom's size
+        const w = size.w || 200;
+        const bh = size.h || 34;
         const left = Math.max(8, Math.min(innerWidth - w - 8, b.left + b.width / 2 - w / 2));
         const top = b.bottom + bh + 14 < innerHeight ? b.bottom + 8 : Math.max(8, b.top - bh - 8);
-        ui.bubble.style.left = left + 'px';
-        ui.bubble.style.top = top + 'px';
+        kitZoomPlace(ui.bubble, left, top);
       }
       function fromBubble(color) {
         const r = ui.pending;
@@ -438,7 +438,7 @@
         );
         ui.pop = h(
           'div',
-          { class: 'hl-pop card', role: 'dialog', 'aria-label': 'Highlight' },
+          { class: 'hl-pop card', role: 'dialog', 'aria-label': 'Highlight', 'data-kz': '' },
           h('div', { class: 'hl-pop-head' }, dots, h('span', { class: 'grow' }), h('button', { class: 'ib', type: 'button', title: 'Close', onclick: closePop }, icon(I.x))),
           h('div', { class: 'hl-quote', text: '"' + hlShort(it.text, 200) + '"' }),
           note,
@@ -452,10 +452,10 @@
         );
         ui.popId = it.id;
         ctx.ui.layer().append(ui.pop);
-        const w = ui.pop.offsetWidth || 280;
-        const ph = ui.pop.offsetHeight || 180;
-        ui.pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2)) + 'px';
-        ui.pop.style.top = (y + ph + 20 < innerHeight ? y + 14 : Math.max(8, y - ph - 14)) + 'px';
+        const size = kitZoomSize(ui.pop);
+        const w = size.w || 280;
+        const ph = size.h || 180;
+        kitZoomPlace(ui.pop, Math.max(8, Math.min(innerWidth - w - 8, x - w / 2)), y + ph + 20 < innerHeight ? y + 14 : Math.max(8, y - ph - 14));
         ui.escOff = ctx.onEsc(closePop);
 
         function change(fn) {

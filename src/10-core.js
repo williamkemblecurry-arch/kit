@@ -655,6 +655,18 @@
     /* minimized panels: hidden where they are, with a widget each in the top-left corner (see uiMini in CORE 4) */
     '[data-kit-min]{display:none!important}',
     '.kit-minb{width:24px;height:24px}',
+    /* Kit zoom (since 1.41.0): one size for all of Kit's windows and panels (see "Kit zoom" in CORE 4) */
+    '.root{--kz:1;--kzv:1}',
+    '[data-kz]{zoom:var(--kzv);--kz:var(--kzv)}',
+    '[data-kz] [data-kz]{zoom:1}',
+    '.kit-zoom{display:inline-flex;align-items:center;flex:none;gap:0;margin:0 2px}',
+    '.root:not(.kz-on) .kit-zoom{display:none}',
+    '.kit-zoom .ib{width:22px;height:22px}',
+    '.kit-zoom .ib:disabled{opacity:.35;cursor:default;background:none}',
+    '.kz-pct{all:unset;box-sizing:border-box;display:inline-block;min-width:40px;height:22px;padding:0 4px;border-radius:7px;font-family:inherit;font-weight:600;font-size:11.5px;line-height:22px;text-align:center;font-variant-numeric:tabular-nums;color:var(--mute);cursor:pointer}',
+    '.kz-pct:hover{background:var(--raise2);color:var(--fg)}',
+    '.kz-pct:focus-visible{outline:2px solid var(--focus);outline-offset:1px}',
+    '.kz-pct.off{color:var(--acc)}',
     '.minis{position:fixed;top:12px;left:12px;z-index:7;display:flex;flex-flow:column wrap;align-items:flex-start;align-content:flex-start;gap:6px;max-height:calc(100vh - 24px);pointer-events:none}',
     '.mini{pointer-events:auto;display:flex;align-items:center;gap:8px;max-width:260px;padding:5px 5px 5px 12px;border-radius:11px;color:var(--fg);animation:rise .18s ease-out}',
     '.mini-name{flex:1;min-width:0;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
@@ -939,7 +951,9 @@
 
   function setSheets() {
     if (!ui.shadow) return;
-    const text = BASE_CSS + '\n' + Array.from(ui.extra.values()).join('\n');
+    // Lengths measured by the browser window (100vh, 40vw) are made bigger or smaller by Kit zoom like every other
+    // length inside a zoomed window, so each is divided by the zoom again: 100vh stays the window's full height.
+    const text = (BASE_CSS + '\n' + Array.from(ui.extra.values()).join('\n')).replace(/(^|[^\w.-])(\d*\.?\d+)(vh|vw|vmin|vmax)(?![\w-])/g, '$1calc($2$3 / var(--kz,1))');
     try {
       if (!ui.css) {
         ui.css = new CSSStyleSheet();
@@ -970,7 +984,7 @@
     host.style.cssText = 'all:initial!important;position:fixed!important;top:0!important;left:0!important;width:0!important;height:0!important;z-index:2147483646!important;display:block!important;visibility:visible!important;opacity:1!important;filter:none!important;transform:none!important;pointer-events:none!important;';
     // "closed" means the page's own scripts cannot look inside (host.shadowRoot is empty for them), and Kit keeps the only way in to itself.
     ui.shadow = safeApply(safeAttachShadow, host, [{ mode: 'closed' }]);
-    ui.toasts = h('div', { class: 'toasts' });
+    ui.toasts = h('div', { class: 'toasts', 'data-kz': '' }); // Kit zoom sizes messages too
     ui.pickbox = h('div', { class: 'pickbox' });
     ui.picktag = h('div', { class: 'picktag', hidden: true });
     ui.view = h('div', { class: 'view' });
@@ -1096,6 +1110,14 @@
       else s.setProperty(prop, value);
     }
   };
+  // Kit zoom: a window drawn bigger or smaller counts its own lengths (left, width...) in its own pixels, each
+  // `z` screen pixels wide. So a place on screen is divided by z before it is set, and its own sizes (offsetWidth)
+  // are multiplied by z to know how much of the screen they take. Saved places keep the distance from the corner
+  // in screen pixels and the size in the window's own pixels, so a zoomed window keeps its corner and grows.
+  const KZ_STEPS = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200]; // Kit zoom's steps, the browser's own, in percent
+  const kz = { pct: 100, change: null, groups: new Set() }; // Kit zoom right now (see "Kit zoom" further down)
+  const winZ = (el) => (el.closest('[data-kz]') ? kz.pct / 100 : 1);
+  const winPx = (n, z) => Math.round((n / z) * 100) / 100 + 'px';
   // Puts one window where it is saved (fitted to the screen), or back where its stylesheet puts it.
   function winApply(w) {
     const el = w.el;
@@ -1108,28 +1130,29 @@
     }
     el.setAttribute('data-placed', '');
     const v = winView();
+    const z = winZ(el);
     const tall = w.resize === 'both' && p.h !== null; // a height of its own; otherwise it follows what is in it
     winSet(s, 'right', 'auto');
     winSet(s, 'transform', 'none');
-    winSet(s, 'width', p.w !== null ? Math.round(Math.min(p.w, v.w)) + 'px' : '');
+    winSet(s, 'width', p.w !== null ? Math.round(Math.min(p.w, v.w / z)) + 'px' : '');
     winSet(s, 'max-width', p.w !== null ? 'none' : '');
-    winSet(s, 'height', tall ? Math.round(Math.min(p.h, v.h)) + 'px' : '');
+    winSet(s, 'height', tall ? Math.round(Math.min(p.h, v.h / z)) + 'px' : '');
     if (!el.isConnected || !el.getClientRects().length) return; // hidden: placed when it is shown
-    const rw = el.offsetWidth;
+    const rw = el.offsetWidth * z;
     const left = p.ax === 'left' ? p.x : p.ax === 'right' ? v.w - p.x - rw : (v.w - rw) / 2 + p.x;
-    winSet(s, 'left', Math.round(winClamp(left, 0, v.w - rw)) + 'px');
+    winSet(s, 'left', winPx(winClamp(left, 0, v.w - rw), z));
     if (tall) {
       winSet(s, 'max-height', 'none');
-      const rh = el.offsetHeight;
-      winSet(s, 'top', Math.round(winClamp(p.ay === 'top' ? p.y : v.h - p.y - rh, 0, v.h - rh)) + 'px');
+      const rh = el.offsetHeight * z;
+      winSet(s, 'top', winPx(winClamp(p.ay === 'top' ? p.y : v.h - p.y - rh, 0, v.h - rh), z));
       winSet(s, 'bottom', 'auto');
       return;
     }
     // Following its content: measured from the saved edge, and never taller than the room left on screen.
-    const y = Math.round(winClamp(p.y, 0, v.h - Math.min(w.min.h, v.h)));
-    winSet(s, p.ay === 'top' ? 'top' : 'bottom', y + 'px');
+    const y = Math.round(winClamp(p.y, 0, v.h - Math.min(w.min.h * z, v.h)));
+    winSet(s, p.ay === 'top' ? 'top' : 'bottom', winPx(y, z));
     winSet(s, p.ay === 'top' ? 'bottom' : 'top', 'auto');
-    winSet(s, 'max-height', v.h - y + 'px');
+    winSet(s, 'max-height', winPx(v.h - y, z));
   }
   function winApplyAll() {
     for (const w of wins.values()) if (!winDrag || winDrag.w !== w) winApply(w);
@@ -1182,6 +1205,7 @@
     const r = d.r;
     const s = w.el.style;
     const v = winView();
+    const z = winZ(w.el); // (everything below is in screen pixels until it is set: see winZ)
     const tall = w.resize === 'both' && (w.el.style.height !== '' || /[ns]/.test(d.edge || ''));
     let left = r.left;
     let top = r.top;
@@ -1189,10 +1213,10 @@
     let height = r.height;
     if (!d.edge) {
       left = winClamp(r.left + dx, 0, v.w - r.width);
-      top = winClamp(r.top + dy, 0, v.h - (tall ? r.height : Math.min(r.height, w.min.h)));
+      top = winClamp(r.top + dy, 0, v.h - (tall ? r.height : Math.min(r.height, w.min.h * z)));
     } else {
-      const minW = Math.min(w.min.w, v.w);
-      const minH = Math.min(w.min.h, v.h);
+      const minW = Math.min(w.min.w * z, v.w);
+      const minH = Math.min(w.min.h * z, v.h);
       if (d.edge.includes('e')) width = winClamp(r.width + dx, minW, v.w - r.left);
       if (d.edge.includes('w')) {
         left = winClamp(r.left + dx, 0, r.right - minW);
@@ -1204,17 +1228,17 @@
         height = r.bottom - top;
       }
       if (/[ew]/.test(d.edge)) {
-        winSet(s, 'width', Math.round(width) + 'px');
+        winSet(s, 'width', winPx(width, z));
         winSet(s, 'max-width', 'none');
       }
-      if (/[ns]/.test(d.edge)) winSet(s, 'height', Math.round(height) + 'px');
+      if (/[ns]/.test(d.edge)) winSet(s, 'height', winPx(height, z));
     }
-    winSet(s, 'left', Math.round(left) + 'px');
-    winSet(s, 'top', Math.round(top) + 'px');
+    winSet(s, 'left', winPx(left, z));
+    winSet(s, 'top', winPx(top, z));
     winSet(s, 'right', 'auto');
     winSet(s, 'bottom', 'auto');
     winSet(s, 'transform', 'none');
-    winSet(s, 'max-height', tall ? 'none' : Math.round(v.h - top) + 'px');
+    winSet(s, 'max-height', tall ? 'none' : winPx(v.h - top, z));
   }
   // The drag is over: save where the window is now, measured from its nearest corner. cancel: put it back.
   function winEnd(e, cancel) {
@@ -1230,6 +1254,7 @@
     if (cancel) return void winApply(w);
     const r = w.el.getBoundingClientRect();
     const v = winView();
+    const z = winZ(w.el);
     const old = winPlace(w.id);
     const ax = r.left + r.width / 2 < v.w / 2 ? 'left' : 'right';
     const ay = r.top + r.height / 2 < v.h / 2 ? 'top' : 'bottom';
@@ -1239,8 +1264,8 @@
       ay,
       x: Math.round(ax === 'left' ? r.left : v.w - r.right),
       y: Math.round(ay === 'top' ? r.top : v.h - r.bottom),
-      w: /[ew]/.test(edge) ? Math.round(r.width) : old ? old.w : null,
-      h: w.resize !== 'both' ? null : /[ns]/.test(edge) ? Math.round(r.height) : old ? old.h : null,
+      w: /[ew]/.test(edge) ? Math.round(r.width / z) : old ? old.w : null,
+      h: w.resize !== 'both' ? null : /[ns]/.test(edge) ? Math.round(r.height / z) : old ? old.h : null,
     });
   }
   // Esc during a drag puts the window back where the drag started (see onKeyDown).
@@ -1257,6 +1282,7 @@
   // Returns { apply, place(p), get(), reset(), off() }.
   function uiWindow(el, o) {
     ensureUi();
+    el.setAttribute('data-kz', ''); // Kit zoom sizes it (see winZ)
     const w = { id: String(o.id), el, handle: o.handle || el, resize: o.resize === 'x' || o.resize === false ? o.resize : 'both', min: { w: (o.min && o.min.w) || 220, h: (o.min && o.min.h) || 120 }, changed: o.changed, parts: [] };
     wins.set(w.id, w);
     const listen = (node, edge) => {
@@ -1303,6 +1329,7 @@
       reset: () => winSave(w.id, null),
       off() {
         if (wins.get(w.id) === w) wins.delete(w.id);
+        el.removeAttribute('data-kz');
         if (ui.watchWins) ui.watchWins.unobserve(el);
         for (const g of w.parts) g.remove();
       },
@@ -1330,7 +1357,7 @@
   function miniTray() {
     ensureUi();
     if (!ui.minis || !ui.minis.isConnected) {
-      ui.minis = h('div', { class: 'minis', role: 'region', 'aria-label': 'Minimized panels' });
+      ui.minis = h('div', { class: 'minis', role: 'region', 'aria-label': 'Minimized panels', 'data-kz': '' });
       ui.root.append(ui.minis);
     }
     miniLook();
@@ -1400,7 +1427,7 @@
   };
   // A shortcut of `owner` was pressed: its minimized panels come back instead of the key doing its usual job.
   // A key that works only while the menu is open is left alone, and so is a key declared with `restore: false`
-  // (Page zoom's: its keys change the page's size, and its bar may stay tucked away meanwhile).
+  // (Kit zoom's: its keys change Kit's size, and minimized panels stay tucked away meanwhile).
   function miniKey(owner, keyId) {
     if (keyId) {
       const def = allTools().find((d) => d.id === owner);
@@ -1441,10 +1468,11 @@
     ensureUi();
     const old = minis.get(String(o.id));
     if (old) miniOff(old);
-    const m = { id: String(o.id), owner: o.owner, el: el || null, name: o.name, tell: o.tell || null, min: false, widget: null, dot: null, btn: null };
+    const m = { id: String(o.id), owner: o.owner, el: el || null, name: o.name, tell: o.tell || null, min: false, widget: null, dot: null, btn: null, zoom: null };
     minis.set(m.id, m);
     if (el) {
       const bar = o.bar || el;
+      el.setAttribute('data-kz', ''); // Kit zoom sizes it, and a title bar gets its − 100% + (see "Kit zoom" below)
       m.btn = h(
         'button',
         {
@@ -1463,14 +1491,81 @@
       const last = bar.lastElementChild;
       if (!o.end && last && last.tagName === 'BUTTON') bar.insertBefore(m.btn, last);
       else bar.append(m.btn);
+      if (!o.end) {
+        m.zoom = kzControls();
+        bar.insertBefore(m.zoom, m.btn);
+      }
     }
     return { min: () => miniMin(m), restore: () => miniRestore(m, true), is: () => m.min, off: () => miniOff(m) };
   }
   function miniOff(m) {
     miniRestore(m, false);
     if (m.btn) m.btn.remove();
+    if (m.zoom) {
+      m.zoom.remove();
+      kz.groups.delete(m.zoom);
+    }
     if (minis.get(m.id) === m) minis.delete(m.id);
   }
+  /* ---- Kit zoom (since 1.41.0) ----
+     The Kit zoom tool (src/tools/zoom.js) makes all of Kit's windows and panels bigger or smaller together, in the
+     browser's steps, and never the website. Every window and panel is marked `data-kz` (uiWindow, uiMini), and so
+     are the messages and the minimized widgets; the stylesheet gives those the CSS zoom in `--kzv` (`--kz` is the
+     same number inside them, so lengths measured by the browser window can be divided by it: see setSheets). A
+     small card placed next to something on the page (the highlighter's bubble) is marked `data-kz` by its tool,
+     which places it with kitZoomPlace (its own lengths count z screen pixels each). Each title bar with a "–" gets small
+     − 100% + buttons, shown only while the tool runs. The tool keeps the size; the core only draws it. */
+  const kzStep = (pct, dir) => (dir > 0 ? KZ_STEPS.find((x) => x > pct) || KZ_STEPS[KZ_STEPS.length - 1] : KZ_STEPS.slice().reverse().find((x) => x < pct) || KZ_STEPS[0]);
+  // Asks the tool for a new size (it saves it and calls kitZoomSet). Without the tool running, nothing happens.
+  function kzAsk(pct) {
+    if (kz.change && KZ_STEPS.includes(pct) && pct !== kz.pct) kz.change(pct);
+  }
+  // The − 100% + buttons for one title bar.
+  function kzControls() {
+    const g = h(
+      'span',
+      { class: 'kit-zoom', role: 'group', 'aria-label': 'Kit size' },
+      h('button', { class: 'ib kz-down', type: 'button', title: 'Make Kit smaller', 'aria-label': 'Make Kit smaller', onclick: (e) => (evStop(e), kzAsk(kzStep(kz.pct, -1))), ondblclick: (e) => evStop(e) }, icon(I.minus, 13)),
+      h('button', { class: 'kz-pct', type: 'button', onclick: (e) => (evStop(e), kzAsk(100)), ondblclick: (e) => evStop(e) }),
+      h('button', { class: 'ib kz-up', type: 'button', title: 'Make Kit bigger', 'aria-label': 'Make Kit bigger', onclick: (e) => (evStop(e), kzAsk(kzStep(kz.pct, 1))), ondblclick: (e) => evStop(e) }, icon(I.plus, 13))
+    );
+    kz.groups.add(g);
+    kzPaint(g);
+    return g;
+  }
+  function kzPaint(g) {
+    const [down, pct, up] = g.children;
+    pct.textContent = kz.pct + '%';
+    pct.classList.toggle('off', kz.pct !== 100);
+    pct.title = kz.pct === 100 ? 'Kit is at its normal size' : 'Back to the normal size (100%)';
+    pct.setAttribute('aria-label', 'Kit size ' + kz.pct + '%. Click for the normal size');
+    down.disabled = kz.pct === KZ_STEPS[0];
+    up.disabled = kz.pct === KZ_STEPS[KZ_STEPS.length - 1];
+  }
+  // Places a zoomed card (`data-kz`) at a point on the screen, and gives its size on screen: { w, h }.
+  // kitZoomSize(el) only measures. Both work in screen pixels, whatever Kit's size.
+  function kitZoomSize(el) {
+    const z = winZ(el);
+    return { w: el.offsetWidth * z, h: el.offsetHeight * z };
+  }
+  function kitZoomPlace(el, left, top) {
+    const z = winZ(el);
+    el.style.left = winPx(left, z);
+    el.style.top = winPx(top, z);
+  }
+  // Draws Kit at a size. `change(pct)` is the tool's own way to change it (null: the tool stopped, back to 100%).
+  function kitZoomSet(pct, change) {
+    ensureUi();
+    kz.change = change || null;
+    kz.pct = kz.change && KZ_STEPS.includes(pct) ? pct : 100;
+    ui.root.classList.toggle('kz-on', !!kz.change);
+    if (kz.pct === 100) ui.root.style.removeProperty('--kzv');
+    else ui.root.style.setProperty('--kzv', String(kz.pct / 100));
+    for (const g of kz.groups) kzPaint(g);
+    winApplyAll(); // placed windows are fitted to the screen again at their new size
+    if (typeof asstZoomTell === 'function') asstZoomTell(); // panels of the person's own tools follow
+  }
+
   // A minimized panel shown without an element of Kit's (one of the person's own tools): only its widget.
   function miniOutside(id, owner, name, tell) {
     const m = uiMini(null, { id, owner, name, tell });

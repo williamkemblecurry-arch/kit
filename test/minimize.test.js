@@ -124,16 +124,16 @@ const TOOLS = [{ id: 'tuhxnsnr', name: 'Symbol finder', summary: 'Finds symbols.
 
   /* 5. Your own tools: kit.panel(el, name, titleBar) puts a – in the title bar; the widget restores it, and so does the tool's shortcut. Made-up clicks do nothing. */
   const shown = () => page.evaluate(() => getComputedStyle(document.getElementById('sym')).display !== 'none');
-  const where = await page.evaluate(() => { const b = document.querySelector('#symbar button'); return b && b.textContent === '–' && b.nextElementSibling && b.nextElementSibling.textContent === 'x'; });
-  await page.evaluate(() => document.querySelector('#symbar button').click()); // made up: ignored
+  const where = await page.evaluate(() => { const b = document.querySelector('#symbar button[aria-label=Minimize]'); return b && b.textContent === '–' && b.nextElementSibling && b.nextElementSibling.textContent === 'x'; });
+  await page.evaluate(() => document.querySelector('#symbar button[aria-label=Minimize]').click()); // made up: ignored
   const fake = await shown();
-  await page.locator('#symbar button').first().click();
+  await page.locator('#symbar button[aria-label=Minimize]').first().click();
   await t.wait(150);
   const hid = !(await shown()) && (await widgets()).some((w) => w.name === 'Symbol finder') && (await page.evaluate(() => window.__panel.minimized));
   await restore('Symbol finder');
   await t.wait(150);
   const back1 = (await shown()) && (await widgets()).length === 0;
-  await page.locator('#symbar button').first().click();
+  await page.locator('#symbar button[aria-label=Minimize]').first().click();
   await t.wait(150);
   await page.keyboard.press('Alt+Shift+KeyO');
   await t.wait(150);

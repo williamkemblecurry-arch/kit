@@ -404,6 +404,7 @@
     if (!m || typeof m !== 'object' || typeof m.v !== 'string') return;
     if (m.t === 'ask') return asstToolAsk(b, m.v);
     if (m.t === 'min' || m.t === 'shown') return asstPanel(b, m.t, m.v);
+    if (m.t === 'zoom') return asstZoomAsk(b, m.v);
     if (m.t === 'status') b.status = asstWell(m.v.replace(/\s+/g, ' ').trim().slice(0, 300));
     else if (m.t === 'log') {
       for (const line of m.v.slice(0, 5000).split('\n').slice(0, 50)) b.lines.push(asstWell(line.slice(0, 500)));
@@ -446,6 +447,21 @@
     const name = asstLabel(hit[2] || '', 40) || toolName(b.def);
     miniOutside(id, b.def.id, name, () => asstTellTool(b.id, { t: 'restore', n }));
   }
+  // Kit zoom (since 1.41.0): the panels of the person's own tools are drawn at Kit's size too, and their − 100% +
+  // buttons ask for a step ("-1", "1") or the normal size ("0"). The site could fake that ask, so a tool may ask at
+  // most 20 times a minute, and an ask only moves Kit's size one step.
+  const asstZoomNow = () => (kz.change ? kz.pct : 0); // 0: Kit zoom is not running, so no buttons
+  function asstZoomTell() {
+    for (const [key, b] of userTools.bags) if (key === 'user-' + b.id) asstTellTool(b.id, { t: 'zoom', v: asstZoomNow() });
+  }
+  function asstZoomAsk(b, v) {
+    if (!kz.change || !/^(-1|0|1)$/.test(v)) return;
+    const now = Date.now();
+    b.zoomTimes = (b.zoomTimes || []).filter((at) => now - at < 60000);
+    if (b.zoomTimes.length >= 20) return;
+    b.zoomTimes.push(now);
+    kzAsk(v === '0' ? 100 : kzStep(kz.pct, Number(v)));
+  }
   // A tool that stopped (switched off, or off for this site) takes its widgets with it.
   function asstPanelsGone(b) {
     for (let n = 0; n < 10; n++) {
@@ -474,18 +490,25 @@
   function asstKitCode(id, b, opts, data) {
     const S = (v) => safeApply(safeStringify, undefined, [v]);
     return (
-      'function __kitMake(){var w=window,J=JSON,IN=' + S(b ? b.inName : '') + ',OUT=' + S(b ? b.outName : '') + ',opts=J.parse(' + S(S(opts)) + '),data=' + S(data) + ',MAX=' + ASST_DATA_MAX + ',fo=[],fa=Object.create(null),fk=Object.create(null),pend=Object.create(null),asks=0,pn=[];' +
+      'function __kitMake(){var w=window,J=JSON,IN=' + S(b ? b.inName : '') + ',OUT=' + S(b ? b.outName : '') + ',opts=J.parse(' + S(S(opts)) + '),data=' + S(data) + ',MAX=' + ASST_DATA_MAX + ',fo=[],fa=Object.create(null),fk=Object.create(null),pend=Object.create(null),asks=0,pn=[],Z=' + asstZoomNow() + ';' +
       "var send=function(t,v){if(OUT)try{w.dispatchEvent(new CustomEvent(OUT,{detail:J.stringify({t:t,v:v})}))}catch(e){}};" +
       "var call=function(f,a){try{f(a)}catch(e){w.postMessage({__kitToolError:{id:'" + id + "',message:String(e&&e.message||e)}},'*')}};" +
       "var add=function(m,k,f){if(typeof f==='function')(m[k]=m[k]||[]).push(f)};" +
       // kit.panel: hiding a panel and showing it again, keeping the display it had. Kit shows the widget.
       "var pmin=function(p){if(p.min||!OUT)return;var v=p.el.style.getPropertyValue('display');p.d=v?[v,p.el.style.getPropertyPriority('display')]:null;p.min=true;p.el.style.setProperty('display','none','important');send('min',p.n+':'+p.name)};" +
+      // Kit zoom: Z is Kit's size in percent (0 while Kit zoom is off). Each panel is drawn at it and its − 100% +
+      // buttons show it; a real click on one asks Kit for a step.
+      "var zpaint=function(p){p.el.style.setProperty('zoom',Z&&Z!==100?String(Z/100):'');if(p.z){p.z.style.display=Z?'inline-flex':'none';p.z.children[1].textContent=Z+'%'}};" +
+      "var zb=function(t,v,tip){var b=document.createElement('button');b.type='button';b.textContent=t;b.title=tip;b.setAttribute('aria-label',tip);" +
+      "b.style.cssText='all:unset;box-sizing:border-box;display:inline-grid;place-items:center;flex:none;min-width:22px;height:22px;padding:0 3px;border-radius:6px;font:600 12px/1 system-ui,sans-serif;color:inherit;cursor:pointer;font-variant-numeric:tabular-nums';" +
+      "b.addEventListener('click',function(e){if(!e.isTrusted)return;e.preventDefault();e.stopPropagation();send('zoom',v)});return b};" +
       "var pshow=function(p,tell){if(!p.min)return;p.min=false;if(p.d)p.el.style.setProperty('display',p.d[0],p.d[1]);else p.el.style.removeProperty('display');if(tell)send('shown',String(p.n))};" +
       "if(IN)w.addEventListener(IN,function(e){var m;try{m=J.parse(e.detail)}catch(_){return}if(!m||typeof m!=='object')return;" +
       "if(m.t==='options'&&m.v&&typeof m.v==='object'){opts=m.v;fo.slice().forEach(function(f){call(f,J.parse(J.stringify(opts)))})}" +
       "else if(m.t==='action'&&fa[m.id]){fa[m.id].slice().forEach(function(f){call(f)})}" +
       "else if(m.t==='key'&&fk[m.id]){fk[m.id].slice().forEach(function(f){call(f)})}" +
       "else if(m.t==='restore'&&pn[m.n]){pshow(pn[m.n],false)}" +
+      "else if(m.t==='zoom'&&typeof m.v==='number'){Z=m.v;pn.forEach(zpaint)}" +
       "else if(m.t==='answer'&&pend[m.n]){var p=pend[m.n];delete pend[m.n];if(m.ok===true&&typeof m.text==='string')p[0](m.text);else p[1](new Error(String(m.error||'Claude did not answer.')))}});" +
       'return Object.freeze({get options(){return J.parse(J.stringify(opts))},onOptions:function(f){if(typeof f===\'function\')fo.push(f)},' +
       'onAction:function(k,f){add(fa,String(k),f)},onKey:function(k,f){add(fk,String(k),f)},' +
@@ -497,8 +520,9 @@
       "var b=document.createElement('button');b.type='button';b.textContent='\\u2013';b.title='Minimize';b.setAttribute('aria-label','Minimize');" +
       "b.style.cssText='all:unset;box-sizing:border-box;display:inline-grid;place-items:center;flex:none;width:24px;height:24px;margin:0 2px;border-radius:6px;font:700 16px/1 system-ui,sans-serif;color:inherit;background:rgba(127,127,127,.18);cursor:pointer';" +
       "b.addEventListener('click',function(e){if(!e.isTrusted)return;e.preventDefault();e.stopPropagation();pmin(p)});" +
-      "if(bar&&bar.nodeType===1){var l=bar.lastElementChild;if(l&&l.tagName==='BUTTON')bar.insertBefore(b,l);else bar.appendChild(b)}" +
-      "else{b.style.position='absolute';b.style.top='6px';b.style.right='6px';b.style.zIndex='1';el.appendChild(b)}" +
+      "if(bar&&bar.nodeType===1){var l=bar.lastElementChild;if(l&&l.tagName==='BUTTON')bar.insertBefore(b,l);else bar.appendChild(b);" +
+      "p.z=document.createElement('span');p.z.style.cssText='display:none;align-items:center;flex:none;margin:0 2px';p.z.append(zb('\u2212','-1','Make Kit smaller'),zb('','0','Back to the normal size (100%)'),zb('+','1','Make Kit bigger'));bar.insertBefore(p.z,b)}" +
+      "else{b.style.position='absolute';b.style.top='6px';b.style.right='6px';b.style.zIndex='1';el.appendChild(b)}zpaint(p);" +
       "return Object.freeze({minimize:function(){pmin(p)},restore:function(){pshow(p,true)},get minimized(){return p.min}})}," +
       // kit.ask(prompt, { model, system }): a promise of Claude's answer as text. Kit holds the key and asks.
       "ask:function(p,o){o=o||{};if(!OUT)return Promise.reject(new Error('kit.ask works only in a saved tool that is running'));var n=++asks,q={n:n,prompt:String(p===undefined||p===null?'':p)};" +
@@ -940,7 +964,7 @@
             '- Apart from kit.ask, it must not make network requests, read cookies, storage, passwords or form values, submit forms, or click buy, submit or delete buttons, unless the person explicitly asks for exactly that. It must never send data anywhere.',
             '- Comment the code in plain language.',
             '- It gets an object kit: kit.options, kit.onOptions(fn), kit.onAction(id, fn), kit.onKey(id, fn), kit.status(text), kit.log(line) (shown in its menu section), kit.data.get(fallback), kit.data.set(value) (this site, 200 KB). The site can see these: nothing secret.',
-            '- Register every floating panel with kit.panel(panel, "Name", titleBar): it adds a minimize button (–).',
+            '- Register every floating panel with kit.panel(panel, "Name", titleBar): it adds a minimize button (–) and Kit zoom\'s − 100% + buttons, and draws the panel at Kit\'s size with CSS zoom. To move a panel by dragging, divide the pointer\'s movement by its zoom (panel.getBoundingClientRect().width / panel.offsetWidth).',
             '- kit.ask(prompt, { model: "haiku"|"sonnet"|"opus", system }) resolves to Claude\'s answer (text), asked with the person\'s key, which the tool never sees. Only after they switch on "May ask Claude" in its Settings; else it rejects with an Error saying why. Only when needed; the site sees it.',
             '',
           ]

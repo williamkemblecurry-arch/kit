@@ -325,15 +325,15 @@
         const off = !o.f.el.isConnected || (r.width === 0 && r.height === 0) || r.bottom < 0 || r.top > innerHeight;
         o.chip.hidden = off;
         if (off) return;
-        const w = o.chip.offsetWidth || 300;
-        const ch = o.chip.offsetHeight || 32;
+        const size = kitZoomSize(o.chip); // its size on screen, at Kit zoom's size
+        const w = size.w || 300;
+        const ch = size.h || 32;
         // Inside the box's lower right corner when the box is big enough (it is empty, so nothing is covered),
         // else just below it (or above it, at the bottom of the window).
         const inside = r.width >= w + 28 && r.height >= ch + 16;
         const left = inside ? r.right - w - 18 : r.left;
         const top = inside ? r.bottom - ch - 8 : r.bottom + ch + 12 < innerHeight ? r.bottom + 6 : r.top - ch - 6;
-        o.chip.style.left = Math.max(8, Math.min(innerWidth - w - 8, left)) + 'px';
-        o.chip.style.top = Math.max(8, Math.min(innerHeight - ch - 8, top)) + 'px';
+        kitZoomPlace(o.chip, Math.max(8, Math.min(innerWidth - w - 8, left)), Math.max(8, Math.min(innerHeight - ch - 8, top)));
       }
       function placeAll() {
         placeSoon = 0;
@@ -354,7 +354,7 @@
           o = { f, chip: null };
           o.chip = h(
             'div',
-            { class: 'fs-chip card', role: 'group', 'aria-label': 'Saved draft', 'data-kind': f.kind },
+            { class: 'fs-chip card', role: 'group', 'aria-label': 'Saved draft', 'data-kind': f.kind, 'data-kz': '' },
             h('span', { class: 'fs-say' }),
             h('button', { class: 'b acc fs-restore', type: 'button', text: 'Restore', title: 'Put the saved text back into this box', onclick: () => restore(key) }),
             h('button', { class: 'b fs-dismiss', type: 'button', text: 'Dismiss', title: 'Leave this box as it is', onclick: () => dismiss(key) })
