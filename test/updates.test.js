@@ -91,7 +91,7 @@ const published = () =>
   const api = t.events.filter((e) => e.type === 'api');
   const ran = (await page.evaluate(() => window.__ran)) === undefined && (await page2.evaluate(() => window.__ran)) === undefined && (await page.title()) === 'News';
   const keys = Object.keys(saved()).sort().join(',');
-  check('the request is anonymous with the Range header, and script text in the reply is never run or kept', api.length === asked.length && api.every((e) => e.url === ADDR && e.method === 'GET' && e.anonymous === true && e.headers.Range === 'bytes=0-4095' && e.body === null) && ran && saved().latest === '1.22.0' && keys === 'by,lastCheck,later,latest,shownAt' && !t.events.some((e) => e.type === 'element' && /__ran|9\.9\.9/.test(e.text)), { api: api.slice(-1), ran, keys });
+  check('the request is anonymous with the Range header, and script text in the reply is never run or kept', api.length === asked.length && api.every((e) => e.url === ADDR && e.method === 'GET' && e.anonymous === true && e.headers.Range === 'bytes=0-4095' && e.body === null) && ran && saved().latest === '1.22.0' && keys === 'by,done,lastCheck,later,latest,shownAt' && JSON.stringify(saved().done) === '{"v":"1.22.0","ids":{}}' && !t.events.some((e) => e.type === 'element' && /__ran|9\.9\.9/.test(e.text)), { api: api.slice(-1), ran, keys });
 
   await page2.close();
   await t.done();

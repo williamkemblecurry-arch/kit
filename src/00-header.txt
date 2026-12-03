@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kit — small tools for every site
 // @namespace    kit.userscript
-// @version      1.39.0
+// @version      1.40.0
 // @updateURL    https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @downloadURL  https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js
 // @description  One menu of small helpers: click anything to hide it for good, hide by word, clear pop-ups, restyle or focus parts of a page, video keys, copy with source, citations, highlighter, form saver, page watcher, file grabber, site timer and more. Each one can be switched on or off.
@@ -47,7 +47,8 @@
   Double-click a title bar to put that window back.
 
   UPDATE NOTICE: every 15 minutes Kit reads the version number of its published copy and, when a newer one is
-  ready, shows a message with an Update button (nothing in that copy is run, and only its version number is kept).
+  ready, shows a message with an Update button (nothing in that copy is run; only its version number is kept, and
+  which of your Claude Code requests it finished, from its "@kit-done" lines, for the chat's time estimates).
 
   Everything Kit saves (settings, highlights, drafts, notes, time totals) stays inside Tampermonkey
   on this computer. Nothing is sent anywhere, with one exception that only happens when you ask:

@@ -2,7 +2,8 @@
        Tampermonkey looks for updates by itself at most every 6 hours. This tool asks sooner: every so often it reads
        the first few thousand characters of the published script (the same address Tampermonkey updates from), picks
        out the one line "// @version 1.2.3", and compares that number with the installed one.
-       Nothing in the answer is ever run, and nothing of it is kept but the version number, rebuilt from its digits.
+       Nothing in the answer is ever run, and nothing of it is kept but the version number, rebuilt from its digits,
+       and its "// @kit-done" lines (which Claude Code requests it finished, and when), rebuilt by kitDoneRead.
        The check is shared by every open tab through the tool's saved value, so ten tabs still make one request. */
     const UPD_HEADER_URL = 'https://raw.githubusercontent.com/williamkemblecurry-arch/kit/main/kit.user.js'; // as @updateURL in src/00-header.txt
     const UPD_READ = 4096; // characters of the answer that are looked at, at most
@@ -48,7 +49,7 @@
         'the same button sits at the top of the menu until the new version is installed. Update opens Tampermonkey\'s own install page; Later hides the message for 6 hours. ' +
         'The first time, Tampermonkey may ask once whether Kit may reach raw.githubusercontent.com: allow it. ' +
         'To have updates install without that page, switch on "Automatic installation" in Tampermonkey\'s settings. ' +
-        'Only the version number is read from the answer; nothing in it is run.',
+        'Only the version number, and the "finished" lines that say which of your Claude Code requests that version brings (their IDs and finish times, used for the Claude chat\'s time estimates), are read from the answer; nothing in it is run.',
       options: [
         {
           id: 'every',
@@ -161,9 +162,16 @@
                 busy = false;
                 const v = r && (r.status === 200 || r.status === 206) ? updFind(r.responseText) : null;
                 if (!v) return failed();
+                // Requests sent from the Claude chat that this version finished ("// @kit-done" lines): read as
+                // plain data (IDs and times rebuilt from their characters), for the chat's time estimates.
+                const fin = kitDoneRead(String(r.responseText || '').slice(0, UPD_READ));
                 save((x) => {
                   x.latest = v;
+                  x.done = { v, ids: fin };
                 });
+                try {
+                  asstTimeArrivals(); // the Claude chat's request history learns of them now (see 20-assistant.js)
+                } catch (_) {}
                 ctx.refreshMenu();
                 if (updNewer(v, kitVersion())) show(v, asked);
                 else if (asked) ctx.toast('Kit is up to date (' + kitVersion() + ')');

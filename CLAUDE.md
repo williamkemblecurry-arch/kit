@@ -30,6 +30,10 @@ not a programmer. He installs Kit from `kit.user.js` in this repository, and Tam
 2. `node build.js`, then copy `dist/kit.user.js` over `kit.user.js`.
 3. Commit source and `kit.user.js` together and push to `main`. If pushing to `main` is refused, push a branch, open a
    pull request, and tell the owner that merging it is the one click that releases the change.
+3a. If the request names a "Kit request ID" (like `k7f3a`), add one line to `src/00-header.txt`, right after the
+   `@downloadURL` line: `// @kit-done <ID> <finish time in UTC, like 2026-12-03T14:32Z> <lines of kit.user.js changed>`
+   (several IDs finished together go on one line, space-separated, before the time). Kit reads these lines as plain
+   data to learn how long requests take. Keep the 20 newest `@kit-done` lines and delete older ones.
 4. Add a section at the top of `CHANGELOG.md` (`## <version> (<date>)`, one or two plain sentences for the owner) in the
    same commit. Kit's update message links to it as "What's new".
 5. After pushing, the "Check Kit" workflow on GitHub builds and quick-tests the upload. If it fails, fix it at once.

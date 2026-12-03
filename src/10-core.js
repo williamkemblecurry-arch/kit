@@ -17,6 +17,40 @@
   // The version of Kit that is installed (since 1.21.0): what Tampermonkey says, else the one build.js wrote in.
   // Older name used by the Update notice; same value.
   function kitVersion() { return KIT_VERSION; }
+  // "Finished" lines in a Kit header (since 1.40.0). A Claude Code session that finishes a request sent from the
+  // Claude chat adds a line to the metadata header, for example
+  //   // @kit-done k7f3a k02bz 2026-12-03T14:32Z 310
+  // (the request IDs it finished, the finish time in UTC, and optionally the lines of Kit it changed).
+  // This reads them as plain data and nothing else: only whole lines of that exact shape, only inside the
+  // metadata block, and what comes back is rebuilt from the IDs and the digits. Returns { id: { t, n } }.
+  function kitDoneRead(text) {
+    const s = String(text || '').slice(0, 16384);
+    const end = s.indexOf('// ==/UserScript==');
+    const head = end >= 0 ? s.slice(0, end) : s;
+    const re = /^\/\/ @kit-done((?:[ \t]+k[0-9a-z]{4})+)[ \t]+(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2})?Z(?:[ \t]+(\d{1,6}))?[ \t]*\r?$/gm;
+    const out = {};
+    let m;
+    let count = 0;
+    while ((m = re.exec(head)) && count < 200) {
+      const t = Date.UTC(Number(m[2]), Number(m[3]) - 1, Number(m[4]), Number(m[5]), Number(m[6]));
+      if (!(t > 0)) continue;
+      const n = m[7] !== undefined ? Number(m[7]) : -1;
+      for (const id of m[1].trim().split(/[ \t]+/)) {
+        count++;
+        out[id] = { t, n };
+      }
+    }
+    return out;
+  }
+  // This Kit's own finished lines: Tampermonkey hands the installed script's metadata block to it.
+  function kitDoneHere() {
+    try {
+      const meta = typeof GM_info === 'object' && GM_info ? GM_info.scriptMetaStr : '';
+      return typeof meta === 'string' ? kitDoneRead(meta) : {};
+    } catch (_) {
+      return {};
+    }
+  }
   // The menu's shortcuts as Kit comes: Alt+Shift+K and Ctrl+Shift+K. The person can set one of their own in the
   // menu's settings (since 1.25.0); menuKeys() gives the ones that work right now.
   const MENU_KEYS = [
