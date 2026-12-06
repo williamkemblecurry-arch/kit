@@ -3,6 +3,12 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.45.0 (2026-12-06)
+New tool, Spell fixer: in a Google Docs document, press Alt+Shift+O (on a Mac also Control+Shift+O) or "Fix all spelling"
+in the Kit menu, and Kit accepts every spelling suggestion in Docs' own spelling panel for you. Each change is listed in
+the menu with the words around it, an Undo button and a Show button; grammar suggestions are skipped unless you switch
+"Spelling only" off.
+
 ## 1.44.0 (2026-12-03)
 Kit zoom now changes only the text and details inside Kit's windows, not the windows themselves: each window and panel
 keeps its width, height and place, more fits in at a smaller size, and at a bigger size the inside scrolls. Title bars
