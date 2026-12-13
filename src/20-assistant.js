@@ -90,7 +90,7 @@
     id: 'claude',
     name: 'Claude',
     blurb: 'Chat with Claude about this page and your tools. It can make new tools for you.',
-    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu (or under "Working in the background" if you move them there), where you can switch them off, read their code or delete them. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Every window and panel has a minimize button (–) that makes it a small widget at the top left; Restore there, or its shortcut, brings it back. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. Several chats can be open at once in tabs along the top: + starts a new one, × closes a tab (the chat stays saved), and a reply keeps arriving in a tab that is not in front, which shows a dot until you look. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Once pressed, that card is marked as sent with the date and time (also after a reload and in Chats), and its button becomes Send again in case Claude Code did not open; a new card asking for something already sent says when it was sent. Next to that button each card estimates how long the change takes to reach you: Claude\'s guess for the work, plus up to your "Check for a new version" interval (Update notice) for the update check. Every request has a short ID (like k7f3a) written into the text Claude Code receives, and Claude Code is asked to note that ID and the time it finished in the next Kit version; Kit reads that note (as plain data, never run) and also notes when the new version first runs here. So for each of your last 20 requests Kit knows the estimate, when you sent it, when Claude Code finished, when it reached you and how much of Kit changed. Those are listed under "Claude Code requests" in this tool\'s part of the menu ("Clear history" empties the list; a request no version ever said was done shows as Not finished), they go to Claude with every message so its estimates learn from them (it says how many it used), and Kit corrects each estimate by how far past ones were off (the card says how many requests that is based on). A card whose change has arrived says how long it took, and Chats shows the same for each chat. By default, asking for a new tool or a change to a tool also gives such a Claude Code card, so the tool is built into Kit itself; tick "Make tools here instead of Claude Code" under the message box (it is remembered) to have Claude write the tool right here as one of your own tools instead. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived. To show Claude a file, drag it onto the chat or press the paperclip: PDFs, pictures (PNG, JPG, GIF, WebP) and plain text files go with your next message (only their names are kept in the saved chat). With the Claude app, add files in the app instead. Under the message box, two small lists choose the model and the effort for the chat in front: effort is how much Claude thinks before answering (low is faster and cheaper, high is slower and more careful). Each tab keeps its own choice, and the choice of the chat in front is also this tool\'s Model and Effort options (changing those changes the chat in front, and a new tab starts with them). With the Claude app the two lists are hidden, since the app chooses for itself.',
+    help: 'Open the chat with its shortcut or with "Ask Claude" at the top of the Kit menu. Ask how a tool works or which keys it uses, or describe a new tool and Claude will write it. Claude only suggests: each suggestion is a card, and nothing is changed, run or saved until you press its button. Tools you add are listed under "Your tools" in the menu (or under "Working in the background" if you move them there), where you can switch them off, read their code or delete them. Your API key is changed under "API key" in this tool\'s part of the Kit menu: it shows which key is saved (only its first and last few characters), "Change key" saves a new one and "Remove key" takes it away after you confirm. The Chinese reading helper uses the same key, so a change there applies to it too. To use it without an API key, set "How to reach Claude" to the Claude app. Kit\'s windows (the menu, this chat, Video notes and the Hide and edit bar) can be dragged by their title bar, resized from any edge, and double-clicked on the title bar to put them back where they started. Every window and panel has a minimize button (–) that makes it a small widget at the top left; Restore there, or its shortcut, brings it back. Your chats are saved in Tampermonkey on this computer (only what you typed and what Claude answered), and the Chats button at the top of the chat lists them so you can open, continue, copy or delete them. Several chats can be open at once in tabs along the top: + starts a new one, × closes a tab (the chat stays saved), and a reply keeps arriving in a tab that is not in front, which shows a dot until you look. A tool Claude makes can have its own settings, shortcuts and buttons, and can show what it is doing in its part of the menu; ask Claude to change one of your tools and it shows the change as a card to accept or discard. For a change to Kit itself, Claude offers a link that opens Claude Code with the request written in; that change reaches Tampermonkey after its next update check. Once pressed, that card is marked as sent with the date and time (also after a reload and in Chats), and its button becomes Send again in case Claude Code did not open; a new card asking for something already sent says when it was sent. Next to that button each card estimates how long the change takes to reach you: Claude\'s guess for the work, plus up to your "Check for a new version" interval (Update notice) for the update check. Every request has a short ID (like k7f3a) written into the text Claude Code receives, and Claude Code is asked to note that ID and the time it finished in the next Kit version; Kit reads that note (as plain data, never run) and also notes when the new version first runs here. So for each of your last 20 requests Kit knows the estimate, when you sent it, when Claude Code finished, when it reached you and how much of Kit changed. Those are listed under "Claude Code requests" in this tool\'s part of the menu ("Clear history" empties the list; a request no version ever said was done shows as Not finished), they go to Claude with every message so its estimates learn from them (it says how many it used), and Kit corrects each estimate by how far past ones were off (the card says how many requests that is based on). A card whose change has arrived says how long it took, and Chats shows the same for each chat. By default, asking for a new tool or a change to a tool also gives such a Claude Code card, so the tool is built into Kit itself; tick "Make tools here instead of Claude Code" under the message box (it is remembered) to have Claude write the tool right here as one of your own tools instead. Replies can be as long as they need to be and show as they arrive; press Stop to end one early and keep what has arrived. To show Claude a file, drag it onto the chat or press the paperclip: PDFs, pictures (PNG, JPG, GIF, WebP) and plain text files go with your next message (only their names are kept in the saved chat). With the Claude app, add files in the app instead. Under the message box, two small lists choose the model and the effort for the chat in front: effort is how much Claude thinks before answering (low is faster and cheaper, high is slower and more careful). Each tab keeps its own choice, and the choice of the chat in front is also this tool\'s Model and Effort options (changing those changes the chat in front, and a new tab starts with them). With the Claude app the two lists are hidden, since the app chooses for itself.',
     keys: [{ id: 'open', label: 'Open or close the chat', combo: { code: 'KeyM', alt: true, shift: true } }],
     options: [
       { id: 'model', label: 'Model', type: 'select', default: ASST_MODELS[0][0], choices: ASST_MODELS },
@@ -125,7 +125,8 @@
       { id: 'windows', label: 'Put Kit\'s windows back where they started', run: () => winResetAll() },
     ],
     // The history of requests sent to Claude Code, with how long each really took (since 1.40.0).
-    panel: (ctx) => asstTimesPanel(ctx),
+    // Since 1.46.0 it starts with the saved API key, shown only in part, with Change key and Remove key.
+    panel: (ctx) => h('div', { class: 'asst-menu' }, asstKeyPanel(), asstTimesPanel(ctx)),
     start(ctx) {
       asst.ctx = ctx;
       asstFollow(); // an option changed in the menu (or on a card): the chat in front takes it
@@ -1816,6 +1817,8 @@
     '.asst-times-title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '.asst-times-sub{font-size:11.5px;color:var(--mute)}',
     '.asst-times-sub.ok{color:var(--acc)}',
+    '.asst-keyset{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}',
+    '.asst-keyshown{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;padding:5px 8px;border-radius:8px;background:var(--raise);overflow-wrap:anywhere}',
     '.asst-picks[hidden]{display:none}',
     '.pickr.asst-pick{padding:1px 2px;font-size:11px;color:var(--mute);max-width:110px}',
     '.pickr.asst-pick:hover,.pickr.asst-pick:focus-visible{color:var(--fg)}',
@@ -3693,6 +3696,77 @@
     return out;
   }
   // The Claude tool's part of the menu: the history, and "Clear history".
+  // The saved key as it may be shown: its first 7 and last 4 characters (like "sk-ant-...abcd"), never more. Built one
+  // character at a time, like asstKeyShape, so the key is handed to no function. Only a key long enough that those 11
+  // characters are a small part of it is shown at all.
+  function asstKeyMask(k) {
+    const n = k.length;
+    if (n < 20) return 'A key is saved';
+    let out = '';
+    for (let i = 0; i < 7; i++) out += k[i];
+    out += '...';
+    for (let i = n - 4; i < n; i++) out += k[i];
+    return out;
+  }
+  // After the key changed from the menu: the chat's settings card, if it is open, is drawn again to match.
+  function asstKeyChanged() {
+    if (asst.setup) asstShowSetup(true);
+    asstFoot();
+  }
+  // "API key" in the Claude tool's part of the menu: which key is saved (only in part), and buttons to change or
+  // remove it. The same saved value serves the chat, the Chinese reading helper and your tools' questions, so a change
+  // here is a change for all of them. The key is never sent anywhere from here and never shown in full.
+  function asstKeyPanel() {
+    const box = h('div', { class: 'asst-keyset' });
+    const draw = (mode, status, look) => {
+      const key = asstKey();
+      // An empty span when there is nothing to say (replaceChildren would write out a bare null as text).
+      const note = status ? h('div', { class: 'asst-status' + (look ? ' ' + look : ''), text: status }) : h('span');
+      const head = h('div', { class: 'asst-times-head', text: 'API key' });
+      if (mode === 'change') {
+        const input = h('input', { class: 'in asst-keyin', type: 'password', placeholder: 'Paste your new Claude API key', autocomplete: 'new-password', spellcheck: false, 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'data-bwignore': 'true', 'data-form-type': 'other' });
+        const save = () => {
+          const k = safeApply(safeTrim, safeApply(safeInputValue, input, []), []);
+          if (!asstKeyShape(k)) return draw('change', 'That does not look like an API key.', 'bad');
+          asstSaveKey(k);
+          asstKeyChanged();
+          draw('show', 'New key saved.', 'good');
+        };
+        input._enter = save;
+        input._esc = () => draw('show');
+        box.replaceChildren(
+          head,
+          input,
+          h('div', { class: 'acts' }, h('button', { class: 'b acc', type: 'button', onclick: save }, 'Save key'), h('button', { class: 'b', type: 'button', onclick: () => draw('show') }, 'Cancel')),
+          note,
+          h('div', { class: 'note', text: 'Stored only in Tampermonkey on this computer. The chat and the Chinese reading helper both use it.' })
+        );
+        input.focus();
+        return;
+      }
+      if (mode === 'remove' && key) {
+        box.replaceChildren(
+          head,
+          h('div', { class: 'note', text: 'Remove the saved key from this computer? The chat and the Chinese reading helper cannot ask Claude with a key until you save another.' }),
+          h('div', { class: 'acts' }, h('button', { class: 'b bad asst-keysure', type: 'button', onclick: () => {
+            asstSaveKey('');
+            asstKeyChanged();
+            draw('show', 'Key removed from this computer.', 'good');
+          } }, 'Yes, remove it'), h('button', { class: 'b', type: 'button', onclick: () => draw('show') }, 'Cancel'))
+        );
+        return;
+      }
+      box.replaceChildren(
+        head,
+        h('div', { class: 'asst-keyshown', text: key ? asstKeyMask(key) : 'No key saved' }),
+        h('div', { class: 'acts' }, h('button', { class: 'b', type: 'button', onclick: () => draw('change') }, key ? 'Change key' : 'Add key'), key ? h('button', { class: 'b bad', type: 'button', onclick: () => draw('remove') }, 'Remove key') : null),
+        note
+      );
+    };
+    draw('show');
+    return box;
+  }
+
   function asstTimesPanel(ctx) {
     const recs = asstTimes().reverse();
     const adj = asstAdjust(recs);

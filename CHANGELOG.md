@@ -3,6 +3,11 @@
 Newest first. Every Claude session that releases Kit adds one line here (see CLAUDE.md).
 Format: `## <version> (<date>)`, then one or two plain sentences for the owner, not for programmers.
 
+## 1.46.0 (2026-12-13)
+The Claude tool's part of the Kit menu now has an "API key" section: it shows which key is saved (only its first and last
+few characters, like sk-ant-...abcd), with "Change key" to paste a new one and "Remove key" (asks first). The chat and the
+Chinese reading helper both use that same key, so a change there applies to both.
+
 ## 1.45.0 (2026-12-06)
 New tool, Spell fixer: in a Google Docs document, press Alt+Shift+O (on a Mac also Control+Shift+O) or "Fix all spelling"
 in the Kit menu, and Kit accepts every spelling suggestion in Docs' own spelling panel for you. Each change is listed in

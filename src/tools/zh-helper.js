@@ -264,7 +264,7 @@
           );
         if (s.kind === 'nokey')
           parts.push(
-            h('div', { class: 'zh-status zh-setup', text: 'To look words up here, save your Claude API key in the Claude chat: open it with "Ask Claude" at the top of the Kit menu and press its settings button. Or ask in the Claude app, with the text already filled in.' }),
+            h('div', { class: 'zh-status zh-setup', text: 'To look words up here, save your Claude API key in the Claude chat: open it with "Ask Claude" at the top of the Kit menu and press its settings button, or use "API key" in the Claude tool\'s part of the Kit menu. Or ask in the Claude app, with the text already filled in.' }),
             h('div', { class: 'acts' }, h('button', { class: 'b acc zh-app', type: 'button', text: 'Ask in the Claude app instead', onclick: () => toApp(s.q) }))
           );
         if (s.kind === 'result') {
